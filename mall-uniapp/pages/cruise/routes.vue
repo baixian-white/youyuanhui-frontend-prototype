@@ -174,13 +174,11 @@
           <image class="route-image" :src="routeCover(route)" mode="aspectFill" />
           <view class="route-top">
             <view class="route-title-wrap">
-              <view class="route-title">{{ route.routeName }}</view>
-              <view class="route-sub">{{ route.shipName }} · {{ route.departurePort }}</view>
+              <view class="route-title">{{ routeDisplayName(route) }}</view>
+              <view class="route-sub">{{ routeShipName(route) }} · {{ routeDeparturePort(route) }}</view>
             </view>
-            <view class="days">{{ route.days }}天{{ route.nights }}晚</view>
+            <view class="days">{{ routeDurationText(route) }}</view>
           </view>
-
-          <view class="route-desc">{{ route.summary }}</view>
 
           <view class="tag-row">
             <wd-tag
@@ -210,11 +208,10 @@
 
           <view class="route-bottom">
             <view>
-              <view class="destination">{{ route.destination }}</view>
-              <view class="promise">预订后由客服二次确认舱位与材料</view>
+              <view class="destination">{{ routeDestination(route) }}</view>
             </view>
             <view class="price-box">
-              <view class="price">¥{{ fen2yuan(route.minPrice) }}<text> 起/人</text></view>
+              <view class="price">¥{{ fen2yuan(routeStartPrice(route)) }}<text> 起/人</text></view>
               <wd-button
                 round
                 size="small"
@@ -305,7 +302,7 @@
     });
     return quickFilteredRoutes.filter((route) => {
       const tags = routeTags(route);
-      const text = `${route.routeName || ''}${route.departurePort || ''}${route.destination || ''}${tags.join('')}`;
+      const text = `${routeDisplayName(route)}${routeDeparturePort(route)}${routeDestination(route)}${tags.join('')}`;
       const filterMatched =
         activeFilter.value === 'all' ||
         text.includes(activeFilter.value) ||
@@ -342,10 +339,50 @@
   });
 
   function routeCover(route = {}) {
-    return route.coverImageUrl || route.imageUrl || route.bannerImage || '/static/cruise/cruise-brand-hero.png';
+    return (
+      route.routeImageUrl ||
+      route.coverImageUrl ||
+      route.imageUrl ||
+      route.bannerImage ||
+      '/static/cruise/cruise-brand-hero.png'
+    );
   }
   function routeTags(route) {
-    return Array.isArray(route?.tags) ? route.tags : [];
+    if (Array.isArray(route?.tags)) return route.tags;
+    const tagText = route?.routeTags || route?.tagText || '';
+    return String(tagText)
+      .split(/[，,、/|]/)
+      .map((item) => item.trim())
+      .filter(Boolean);
+  }
+  function firstFilled(...values) {
+    return values.map((value) => String(value ?? '').trim()).find(Boolean) || '';
+  }
+  function routeDisplayName(route = {}) {
+    return firstFilled(route.routeName, route.routeNameSnapshot, route.productName, route.name, '精选邮轮航线');
+  }
+  function routeShipName(route = {}) {
+    return firstFilled(route.shipName, route.shipNameSnapshot, '邮轮待定');
+  }
+  function routeDeparturePort(route = {}) {
+    return firstFilled(route.departurePortName, route.departurePort, '出发港待定');
+  }
+  function routeDestination(route = {}) {
+    return firstFilled(route.destinationName, route.destination, '目的地待定');
+  }
+  function routeDurationText(route = {}) {
+    const days = route.durationDays ?? route.days;
+    const nights = route.durationNights ?? route.nights;
+    if (days && nights) return `${days}天${nights}晚`;
+    if (days) return `${days}天`;
+    return '天数待定';
+  }
+  function routeStartPrice(route = {}) {
+    const directPrice = Number(route.salePrice ?? route.minPrice ?? route.price ?? 0);
+    if (directPrice > 0) return directPrice;
+    const cabins = [...(route.scheduleCabins || []), ...(route.cabins || [])];
+    const prices = cabins.map((item) => Number(item.salePrice || 0)).filter((price) => price > 0);
+    return prices.length ? Math.min(...prices) : 0;
   }
 
   function routeAvailability(route) {

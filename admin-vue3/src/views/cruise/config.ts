@@ -82,6 +82,13 @@ export interface CruiseField {
   defaultValue?: any
   valueFrom?: (row: Record<string, any>) => any
   show?: (ctx: CruiseFieldContext) => boolean
+  onChange?: (ctx: {
+    value: any
+    option?: CruiseOption
+    options: CruiseOption[]
+    queryParams: Record<string, any>
+    formData: Record<string, any>
+  }) => void
 }
 
 export interface CruiseColumn {
@@ -89,7 +96,7 @@ export interface CruiseColumn {
   label: string
   width?: number
   minWidth?: number
-  type?: 'text' | 'status' | 'money' | 'date' | 'percent' | 'boolean' | 'image'
+  type?: 'text' | 'status' | 'money' | 'date' | 'percent' | 'boolean' | 'image' | 'textarea'
   statusType?: CruiseStatusType
 }
 
@@ -145,7 +152,6 @@ export interface CruisePageConfig {
   searchFields: CruiseField[]
   formFields: CruiseField[]
   columns: CruiseColumn[]
-  detailColumns?: CruiseColumn[]
   api: CruiseCrudApi | ((queryParams: Record<string, any>) => CruiseCrudApi)
   defaultQuery?: Record<string, any>
   buildQueryParams?: (queryParams: Record<string, any>) => Record<string, any>
@@ -215,15 +221,32 @@ const downloadAgentQrCode = async (row: Record<string, any>) => {
 
 const normalizeImageUrls = (value: any): string[] => {
   if (Array.isArray(value)) {
-    return value.filter(Boolean)
+    return value.map((item) => String(item).trim()).filter(Boolean)
   }
   if (typeof value === 'string') {
-    return value
-      .split(',')
+    const text = value.trim()
+    if (!text) return []
+    if (text.startsWith('[')) {
+      try {
+        const parsed = JSON.parse(text)
+        return Array.isArray(parsed)
+          ? parsed.map((item) => String(item).trim()).filter(Boolean)
+          : []
+      } catch {
+        return []
+      }
+    }
+    return text
+      .split(/[,\uFF0C]/)
       .map((item) => item.trim())
       .filter(Boolean)
   }
   return []
+}
+
+const normalizeTagText = (value: any) => {
+  if (Array.isArray(value)) return value.filter(Boolean).join('，')
+  return String(value || '').trim()
 }
 
 interface RouteItineraryDay {
@@ -443,6 +466,18 @@ const parseRouteDetailContent = (value: unknown) => {
 const getRouteDetailSectionValue = (prop: RouteDetailSectionProp) => (row: Record<string, any>) =>
   parseRouteDetailContent(row.detailContent)[prop]
 
+const getRouteItineraryDisplayValue = (row: Record<string, any>) => {
+  const value =
+    row.itineraryContent ||
+    row.routeDays ||
+    row.itineraryDays ||
+    getRouteDetailSectionValue('itineraryContent')(row)
+  return value ? formatRouteItineraryContent(value) : '-'
+}
+
+const getRouteDetailTextValue = (prop: RouteDetailSectionProp) => (row: Record<string, any>) =>
+  String(row[prop] || getRouteDetailSectionValue(prop)(row) || '').trim() || '-'
+
 const buildRouteDetailContent = (formData: Record<string, any>) =>
   routeDetailSections
     .map((section) => {
@@ -464,9 +499,9 @@ const routeSubmitKeys = [
   'destinationName',
   'coverImageUrl',
   'summary',
+  'routeTags',
   'durationDays',
   'durationNights',
-  'minPrice',
   'status',
   'onShelf'
 ]
@@ -475,6 +510,22 @@ const buildRouteSubmitData = (formData: Record<string, any>) =>
   clean({
     ...pick(formData, routeSubmitKeys),
     detailContent: buildRouteDetailContent(formData)
+  })
+
+const scheduleSubmitKeys = [
+  'id',
+  'routeId',
+  'routeNameSnapshot',
+  'scheduleNo',
+  'departureDate',
+  'returnDate',
+  'status',
+]
+
+const buildScheduleSubmitData = (formData: Record<string, any>) =>
+  clean({
+    ...pick(formData, scheduleSubmitKeys),
+    onShelf: isShelfEnabled(formData.status)
   })
 
 const loadNameOptions = async (api: CruiseCrudApi): Promise<CruiseOption[]> => {
@@ -645,7 +696,7 @@ const getCabinPriceRuleLabel = (row: Record<string, any>) => {
 
 const buildCabinPriceRuleSnapshot = (formData: Record<string, any>) => {
   const mode = formData.priceRuleMode || 'FIXED_DIFF'
-  const marketPrice = calculateMarketPriceYuan(formData)
+  const marketPrice = toFiniteNumber(formData.marketPrice) ?? calculateMarketPriceYuan(formData)
   const snapshot = {
     diffMode: mode,
     fixedDiffPrice: mode === 'FIXED_DIFF' ? toCents(formData.singleRoomDiffPrice) : undefined,
@@ -663,21 +714,33 @@ const scheduleCabinSubmitKeys = [
   'routeId',
   'scheduleId',
   'cabinNameSnapshot',
+  'cabinImageUrl',
+  'cabinDescription',
+  'adultCapacity',
+  'childCapacity',
   'status',
   'sort'
 ]
 
 const buildScheduleCabinSubmitData = (formData: Record<string, any>) =>
-  clean(pick(formData, scheduleCabinSubmitKeys))
+  clean({
+    ...pick(formData, scheduleCabinSubmitKeys),
+    onShelf: isShelfEnabled(formData.status)
+  })
 
 export const buildProductPublishSubmitData = (formData: Record<string, any>) => {
   const mode = formData.priceRuleMode || 'FIXED_DIFF'
-  const marketPrice = calculateMarketPriceYuan(formData)
+  const marketPrice = toFiniteNumber(formData.marketPrice) ?? calculateMarketPriceYuan(formData)
   const totalSeats = Math.max(0, Math.trunc(Number(formData.totalSeats || 0)))
   const remainingSeats = Math.min(
     totalSeats,
     Math.max(0, Math.trunc(Number(formData.remainingSeats || 0)))
   )
+  const routeImageUrls = normalizeImageUrls(
+    formData.routeImageUrls || formData.routeImageUrl || formData.coverImageUrl
+  )
+  const shipImageUrls = normalizeImageUrls(formData.shipImageUrls || formData.shipImageUrl)
+  const cabinImageUrls = normalizeImageUrls(formData.cabinImageUrls || formData.cabinImageUrl)
   const data: Record<string, any> = {
     id: formData.id,
     routeId: formData.routeId,
@@ -685,7 +748,44 @@ export const buildProductPublishSubmitData = (formData: Record<string, any>) => 
     scheduleCabinId: formData.scheduleCabinId || formData.id,
     productUniqueId: formData.productUniqueId,
     productName: formData.productName,
+    routeNo: formData.routeNo,
+    routeName: formData.routeName,
+    routeNameSnapshot: formData.routeName,
+    routeImageUrl: routeImageUrls[0],
+    routeImageUrls,
+    coverImageUrl: routeImageUrls[0] || formData.coverImageUrl,
+    routeTags: formData.routeTags,
+    shipId: formData.shipId,
+    shipName: formData.shipName,
+    shipNameSnapshot: formData.shipName,
+    shipImageUrl: shipImageUrls[0],
+    shipImageUrls,
+    shipDescription: formData.shipDescription,
+    shipFacilities: formData.shipFacilities,
+    departurePortName: formData.departurePortName,
+    departurePort: formData.departurePortName,
+    destinationName: formData.destinationName,
+    destination: formData.destinationName,
+    durationDays: formData.durationDays,
+    durationNights: formData.durationNights,
+    days: formData.durationDays,
+    nights: formData.durationNights,
+    itineraryContent: formData.itineraryContent,
+    feeDescription: formData.feeDescription,
+    bookingNotice: formData.bookingNotice,
+    scheduleNo: formData.scheduleNo,
+    departureDate: formData.departureDate,
+    returnDate: formData.returnDate,
+    cabinNo: formData.cabinNo,
     cabinNameSnapshot: formData.cabinNameSnapshot,
+    cabinTypeName: formData.cabinNameSnapshot,
+    cabinImageUrl: cabinImageUrls[0],
+    cabinImageUrls,
+    imageUrl: cabinImageUrls[0],
+    cabinDescription: formData.cabinDescription,
+    description: formData.cabinDescription,
+    adultCapacity: formData.adultCapacity,
+    childCapacity: formData.childCapacity,
     salePrice: formData.salePrice,
     marketPrice,
     priceRuleMode: mode,
@@ -695,6 +795,8 @@ export const buildProductPublishSubmitData = (formData: Record<string, any>) => 
     soldSeats: Math.max(0, totalSeats - remainingSeats),
     onShelf: formData.onShelf,
     status: formData.status,
+    bookingDeadline: formData.bookingDeadline,
+    serviceConfirmDaysBefore: formData.serviceConfirmDaysBefore,
     publishRemark: formData.publishRemark
   }
   if (mode === 'FIXED_DIFF') {
@@ -713,6 +815,11 @@ const portDestinationResourceOptions = [
 const shelfStatusOptions = [
   { label: '上架', value: true },
   { label: '下架', value: false }
+]
+
+const shelfStateOptions = [
+  { label: '上架', value: 'ON_SALE' },
+  { label: '下架', value: 'OFF_SALE' }
 ]
 
 const resolvePortDestinationResource = (queryParams: Record<string, any>) =>
@@ -1145,15 +1252,9 @@ export const cruisePageConfigs: Record<CruisePageKey, CruisePageConfig> = {
       { prop: 'destinationName', label: '目的地名称' },
       { prop: 'durationDays', label: '天数', type: 'number' },
       { prop: 'durationNights', label: '晚数', type: 'number' },
-      {
-        prop: 'minPrice',
-        label: '起售价(元)',
-        type: 'number',
-        unit: 'yuan',
-        remark: priceHierarchyRemark
-      },
       { prop: 'coverImageUrl', label: '封面图', type: 'uploadImage', span: 24 },
       { prop: 'summary', label: '摘要', type: 'textarea', span: 24 },
+      { prop: 'routeTags', label: '标签', span: 24, placeholder: '多个标签用逗号分隔' },
       {
         prop: 'itineraryContent',
         label: '行程安排',
@@ -1192,27 +1293,16 @@ export const cruisePageConfigs: Record<CruisePageKey, CruisePageConfig> = {
       { prop: 'routeNo', label: '航线编号', minWidth: 140 },
       { prop: 'name', label: '航线名称', minWidth: 220 },
       { prop: 'shipName', label: '邮轮名称', minWidth: 140 },
-      { prop: 'departurePortName', label: '出发港名称', minWidth: 140 },
+      { prop: 'departurePortName', label: '港口', minWidth: 140 },
       { prop: 'destinationName', label: '目的地', minWidth: 160 },
       { prop: 'durationDays', label: '天数', width: 80 },
       { prop: 'durationNights', label: '晚数', width: 80 },
-      { prop: 'minPrice', label: '起售价', type: 'money', width: 120 },
+      { prop: 'coverImageUrl', label: '图片', type: 'image', width: 120 },
+      { prop: 'routeTags', label: '标签', minWidth: 160 },
+      { prop: 'itineraryContent', label: '行程安排', type: 'textarea', minWidth: 260 },
+      { prop: 'feeDescription', label: '费用说明', type: 'textarea', minWidth: 220 },
+      { prop: 'bookingNotice', label: '预定须知', type: 'textarea', minWidth: 220 },
       { prop: 'status', label: '状态', type: 'status', statusType: 'common', width: 110 }
-    ],
-    detailColumns: [
-      { prop: 'routeNo', label: '航线编号' },
-      { prop: 'name', label: '航线名称' },
-      { prop: 'shipName', label: '邮轮名称' },
-      { prop: 'departurePortName', label: '出发港名称' },
-      { prop: 'destinationName', label: '目的地' },
-      { prop: 'durationDays', label: '天数' },
-      { prop: 'durationNights', label: '晚数' },
-      { prop: 'minPrice', label: '起售价', type: 'money' },
-      { prop: 'status', label: '状态', type: 'status', statusType: 'common' },
-      { prop: 'onShelf', label: '是否上架', type: 'boolean' },
-      { prop: 'coverImageUrl', label: '封面图', type: 'image' },
-      { prop: 'summary', label: '摘要' },
-      { prop: 'detailContent', label: '行程详情' }
     ],
     normalizeRow: (row) => ({
       ...row,
@@ -1225,7 +1315,10 @@ export const cruisePageConfigs: Record<CruisePageKey, CruisePageConfig> = {
       durationDays: row.durationDays || row.days,
       durationNights: row.durationNights || row.nights,
       summary: row.summary || row.routeName || row.name,
-      detailContent: row.detailContent || row.summary || row.routeName || row.name || '-'
+      routeTags: normalizeTagText(row.routeTags || row.tags || row.tagList),
+      itineraryContent: getRouteItineraryDisplayValue(row),
+      feeDescription: getRouteDetailTextValue('feeDescription')(row),
+      bookingNotice: getRouteDetailTextValue('bookingNotice')(row)
     }),
     actions: [
       {
@@ -1246,7 +1339,7 @@ export const cruisePageConfigs: Record<CruisePageKey, CruisePageConfig> = {
         permission: 'cruise:route:update',
         successText: '航线已上架',
         visible: ({ row }) => row.onShelf !== true,
-        api: (row) => CruiseRouteApi.update({ id: row.id, onShelf: true })
+        api: (row) => CruiseRouteApi.update({ id: row.id, onShelf: true, status: 'ON_SALE' })
       },
       {
         label: '下架',
@@ -1254,61 +1347,77 @@ export const cruisePageConfigs: Record<CruisePageKey, CruisePageConfig> = {
         permission: 'cruise:route:update',
         successText: '航线已下架',
         visible: ({ row }) => row.onShelf === true,
-        api: (row) => CruiseRouteApi.update({ id: row.id, onShelf: false })
+        api: (row) => CruiseRouteApi.update({ id: row.id, onShelf: false, status: 'OFF_SALE' })
       }
     ],
     statCards: [
       { label: '航线总数', prop: 'totalRoutes', suffix: '条' },
-      { label: '已上架', prop: 'onShelfRoutes', suffix: '条' },
-      { label: '最低起售价', prop: 'lowestPrice' }
+      { label: '已上架', prop: 'onShelfRoutes', suffix: '条' }
     ]
   },
   schedule: {
     title: '航期管理',
-    subtitle: '维护航线下的出发日期、返程日期、预订截止、起售价和销售状态。',
+    subtitle: '维护航线下的出发日期、返程日期和销售状态。',
     permissionPrefix: 'cruise:schedule',
     rowKey: 'scheduleNo',
     addButtonText: '新增航期',
     api: CruiseScheduleApi,
+    buildSubmitData: buildScheduleSubmitData,
     searchFields: [
       { prop: 'keyword', label: '关键词', placeholder: '航期编号' },
-      { prop: 'routeId', label: '路线ID', type: 'number' },
-      statusSearchField(),
-      { prop: 'onShelf', label: '上架', type: 'select', options: yesNoOptions }
+      { prop: 'routeId', label: '航线名称', type: 'select', optionsApi: loadRouteOptions },
+      { prop: 'status', label: '状态', type: 'select', options: shelfStateOptions }
     ],
     formFields: [
-      { prop: 'routeId', label: '路线ID', type: 'number', required: true },
+      {
+        prop: 'routeSelector',
+        label: '航线名称',
+        type: 'select',
+        optionsApi: loadRouteOptions,
+        required: true,
+        valueFrom: (row) => row.routeId,
+        onChange: ({ value, option, formData }) => {
+          formData.routeId = value
+          formData.routeNameSnapshot = option?.label
+        }
+      },
+      {
+        prop: 'routeId',
+        label: '航线编号',
+        type: 'number',
+        required: true,
+        disabled: true
+      },
+      {
+        prop: 'routeNameSnapshot',
+        label: '航线名称',
+        valueFrom: (row) => row.routeName || row.routeNameSnapshot,
+        show: () => false
+      },
       { prop: 'scheduleNo', label: '航期编号', required: true },
       { prop: 'departureDate', label: '出发日期', type: 'date', required: true },
       { prop: 'returnDate', label: '返程日期', type: 'date', required: true },
-      { prop: 'bookingDeadline', label: '预订截止', type: 'datetime' },
       {
         prop: 'status',
         label: '状态',
         type: 'select',
-        options: commonStatusOptions,
+        options: shelfStateOptions,
         required: true
-      },
-      { prop: 'onShelf', label: '是否上架', type: 'switch' },
-      {
-        prop: 'minPrice',
-        label: '起售价(元)',
-        type: 'number',
-        unit: 'yuan',
-        remark: priceHierarchyRemark
-      },
-      { prop: 'serviceConfirmDaysBefore', label: '确认提前天数', type: 'number' }
+      }
     ],
     columns: [
       { prop: 'scheduleNo', label: '航期编号', minWidth: 170 },
-      { prop: 'routeId', label: '路线ID', width: 100 },
+      { prop: 'routeId', label: '航线编号', width: 100 },
+      { prop: 'routeName', label: '航线名称', minWidth: 180 },
       { prop: 'departureDate', label: '出发日期', type: 'date', width: 120 },
       { prop: 'returnDate', label: '返程日期', type: 'date', width: 120 },
-      { prop: 'bookingDeadline', label: '预订截止', type: 'date', width: 180 },
-      { prop: 'minPrice', label: '起售价', type: 'money', width: 120 },
-      { prop: 'onShelf', label: '上架', type: 'boolean', width: 90 },
-      { prop: 'status', label: '状态', type: 'status', statusType: 'common', width: 110 }
+      { prop: 'status', label: '状态', type: 'status', statusType: 'shelf', width: 110 }
     ],
+    normalizeRow: (row) => ({
+      ...row,
+      routeName: row.routeName || row.routeNameSnapshot || `航线#${row.routeId || '-'}`,
+      onShelf: row.onShelf ?? isShelfEnabled(row.status)
+    }),
     actions: [
       {
         label: '上架',
@@ -1316,7 +1425,7 @@ export const cruisePageConfigs: Record<CruisePageKey, CruisePageConfig> = {
         permission: 'cruise:schedule:update',
         successText: '航期已上架',
         visible: ({ row }) => row.onShelf !== true,
-        api: (row) => CruiseScheduleApi.update({ id: row.id, onShelf: true })
+        api: (row) => CruiseScheduleApi.update({ id: row.id, onShelf: true, status: 'ON_SALE' })
       },
       {
         label: '下架',
@@ -1324,13 +1433,13 @@ export const cruisePageConfigs: Record<CruisePageKey, CruisePageConfig> = {
         permission: 'cruise:schedule:update',
         successText: '航期已下架',
         visible: ({ row }) => row.onShelf === true,
-        api: (row) => CruiseScheduleApi.update({ id: row.id, onShelf: false })
+        api: (row) => CruiseScheduleApi.update({ id: row.id, onShelf: false, status: 'OFF_SALE' })
       }
     ]
   },
   scheduleCabin: {
     title: '舱型配置管理',
-    subtitle: '管理航线、航期下可发布的舱型基础信息，包括舱型名称、排序和状态。',
+    subtitle: '管理航线、航期下可发布的舱型基础信息，包括舱型编号、名称和上下架状态。',
     interfaceTag: { label: '前端先行', type: 'warning' },
     permissionPrefix: 'cruise:schedule-cabin',
     rowKey: 'id',
@@ -1339,52 +1448,106 @@ export const cruisePageConfigs: Record<CruisePageKey, CruisePageConfig> = {
     buildSubmitData: buildScheduleCabinSubmitData,
     searchFields: [
       { prop: 'routeId', label: '航线', type: 'select', optionsApi: loadRouteOptions },
-      { prop: 'scheduleId', label: '航期', type: 'select', optionsApi: loadScheduleOptions },
-      statusSearchField()
+      { prop: 'scheduleId', label: '航期编号', type: 'select', optionsApi: loadScheduleOptions },
+      { prop: 'status', label: '状态', type: 'select', options: shelfStateOptions }
     ],
     formFields: [
       { prop: 'routeId', label: '所属航线', type: 'select', optionsApi: loadRouteOptions },
       {
         prop: 'scheduleId',
-        label: '航期',
+        label: '航期编号',
         type: 'select',
         optionsApi: loadScheduleOptions,
         required: true
       },
       { prop: 'cabinNameSnapshot', label: '舱型名称', required: true },
       {
+        prop: 'cabinImageUrl',
+        label: '舱型图片',
+        type: 'uploadImage',
+        span: 24,
+        valueFrom: (row) => row.cabinImageUrl || row.imageUrl || row.coverImageUrl
+      },
+      {
+        prop: 'cabinDescription',
+        label: '舱型介绍',
+        type: 'textarea',
+        span: 24,
+        valueFrom: (row) => row.cabinDescription || row.description || row.introduction
+      },
+      { prop: 'adultCapacity', label: '大人入住人数', type: 'number' },
+      { prop: 'childCapacity', label: '小孩入住人数', type: 'number' },
+      {
         prop: 'status',
         label: '状态',
         type: 'select',
-        options: commonStatusOptions,
+        options: shelfStateOptions,
         required: true
       },
       { prop: 'sort', label: '排序', type: 'number' }
     ],
     columns: [
-      { prop: 'routeName', label: '航线', minWidth: 180 },
-      { prop: 'scheduleId', label: '航期ID', width: 100 },
+      { prop: 'routeNo', label: '航线编号', minWidth: 120 },
+      { prop: 'routeName', label: '航线名称', minWidth: 180 },
+      { prop: 'scheduleNo', label: '航期编号', minWidth: 150 },
+      { prop: 'departureDate', label: '出发日期', type: 'date', width: 120 },
+      { prop: 'returnDate', label: '返程日期', type: 'date', width: 120 },
+      { prop: 'cabinNo', label: '舱型编号', minWidth: 120 },
       { prop: 'cabinNameSnapshot', label: '舱型名称', minWidth: 170 },
-      { prop: 'cabinProductKey', label: '产品关联键', minWidth: 160 },
-      { prop: 'status', label: '状态', type: 'status', statusType: 'common', width: 110 }
+      { prop: 'status', label: '状态', type: 'status', statusType: 'shelf', width: 110 }
     ],
-    normalizeRow: (row) => ({
-      ...row,
-      cabinNameSnapshot: row.cabinNameSnapshot || row.cabinTypeNameSnapshot || row.cabinTypeName,
-      routeName: row.routeName || row.routeNameSnapshot || row.routeId || '-',
-      cabinProductKey: `${row.scheduleId || '-'} / ${
-        row.cabinNameSnapshot || row.cabinTypeNameSnapshot || row.cabinTypeName || '-'
-      }`
-    }),
+    normalizeRow: (row) => {
+      const rawOnShelf = row.onShelf ?? (row.status === 'LOW_STOCK' ? true : row.status)
+      const onShelf = isShelfEnabled(rawOnShelf)
+      return {
+        ...row,
+        routeNo: row.routeNo || row.routeCode || row.routeId || '-',
+        routeName: row.routeName || row.routeNameSnapshot || '-',
+        scheduleNo: row.scheduleNo || row.scheduleCode || row.scheduleId || '-',
+        cabinNo:
+          row.cabinNo ||
+          row.cabinCode ||
+          row.cabinTypeNo ||
+          row.cabinTypeCode ||
+          row.cabinTypeId ||
+          row.id ||
+          '-',
+        cabinNameSnapshot: row.cabinNameSnapshot || row.cabinTypeNameSnapshot || row.cabinTypeName,
+        cabinImageUrl: row.cabinImageUrl || row.imageUrl || row.coverImageUrl,
+        cabinDescription: row.cabinDescription || row.description || row.introduction,
+        adultCapacity: row.adultCapacity ?? row.adultCount ?? row.adults,
+        childCapacity: row.childCapacity ?? row.childCount ?? row.children,
+        onShelf,
+        status: isShelfEnabled(onShelf) ? 'ON_SALE' : 'OFF_SALE'
+      }
+    },
+    actions: [
+      {
+        label: '上架',
+        type: 'success',
+        permission: 'cruise:schedule-cabin:update',
+        successText: '舱型已上架',
+        visible: ({ row }) => !isShelfEnabled(row.onShelf),
+        api: (row) => CruiseScheduleCabinApi.update({ id: row.id, onShelf: true, status: 'ON_SALE' })
+      },
+      {
+        label: '下架',
+        type: 'warning',
+        permission: 'cruise:schedule-cabin:update',
+        successText: '舱型已下架',
+        visible: ({ row }) => isShelfEnabled(row.onShelf),
+        api: (row) => CruiseScheduleCabinApi.update({ id: row.id, onShelf: false, status: 'OFF_SALE' })
+      }
+    ],
     statCards: [
       { label: '舱型配置数', prop: 'totalCabins', suffix: '条' },
-      { label: '启用舱型', prop: 'enabledCabins', suffix: '条' }
+      { label: '上架舱型', prop: 'onShelfCabins', suffix: '条' }
     ]
   },
   productPublish: {
     title: '发布管理',
     subtitle:
-      '将仓型管理配置出的产品（航线+航期+舱型）发布到用户端，并在这里配置销售价、划线价和库存。',
+      '将仓型管理配置出的产品（航线+航期+舱型）发布到用户端，并在这里配置销售价、划线价、库存、预订截止和提前确认天数。',
     permissionPrefix: 'cruise:schedule-cabin',
     rowKey: 'id',
     api: CruiseScheduleCabinApi,
@@ -1443,6 +1606,8 @@ export const cruisePageConfigs: Record<CruisePageKey, CruisePageConfig> = {
       },
       { prop: 'totalSeats', label: '总库存', type: 'number', required: true },
       { prop: 'remainingSeats', label: '可售库存', type: 'number', required: true },
+      { prop: 'bookingDeadline', label: '预订截止', type: 'datetime' },
+      { prop: 'serviceConfirmDaysBefore', label: '提前确认天数', type: 'number' },
       { prop: 'onShelf', label: '发布到用户端', type: 'switch' },
       {
         prop: 'status',
@@ -1465,6 +1630,8 @@ export const cruisePageConfigs: Record<CruisePageKey, CruisePageConfig> = {
       { prop: 'totalSeats', label: '总库存', width: 90 },
       { prop: 'remainingSeats', label: '可售库存', width: 100 },
       { prop: 'soldSeats', label: '已售', width: 80 },
+      { prop: 'bookingDeadline', label: '预订截止', type: 'date', width: 180 },
+      { prop: 'serviceConfirmDaysBefore', label: '提前确认天数', width: 120 },
       { prop: 'onShelf', label: '已发布', type: 'boolean', width: 90 },
       { prop: 'status', label: '状态', type: 'status', statusType: 'common', width: 110 }
     ],
@@ -1616,7 +1783,7 @@ export const cruisePageConfigs: Record<CruisePageKey, CruisePageConfig> = {
         prop: 'targetValue',
         label: '跳转值',
         required: ({ queryParams }) => queryParams.resourceType === 'banner',
-        placeholder: '航线 ID、页面路径或外部链接',
+        placeholder: '航线编号、页面路径或外部链接',
         show: ({ queryParams }) => queryParams.resourceType === 'banner'
       },
       {
@@ -1640,7 +1807,7 @@ export const cruisePageConfigs: Record<CruisePageKey, CruisePageConfig> = {
       },
       {
         prop: 'routeId',
-        label: '路线ID',
+        label: '航线编号',
         type: 'number',
         show: ({ queryParams }) => queryParams.resourceType === 'hotRoute'
       },
@@ -2054,7 +2221,7 @@ export const cruisePageConfigs: Record<CruisePageKey, CruisePageConfig> = {
     api: CruiseOrderApi,
     searchFields: [
       { prop: 'orderNo', label: '订单号' },
-      { prop: 'routeId', label: '路线ID', type: 'number' },
+      { prop: 'routeId', label: '航线编号', type: 'number' },
       { prop: 'scheduleId', label: '航期ID', type: 'number' },
       { prop: 'agentId', label: '代理ID', type: 'number' },
       statusSearchField('order')

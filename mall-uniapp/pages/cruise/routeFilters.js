@@ -44,13 +44,17 @@ const toFiniteNumber = (value) => {
 const getRouteText = (route = {}) =>
   compact([
     route.routeName,
+    route.routeNameSnapshot,
+    route.productName,
     route.name,
     route.routeNo,
     route.shipName,
+    route.shipNameSnapshot,
     route.departurePort,
     route.departurePortName,
     route.destination,
     route.destinationName,
+    route.routeTags,
     ...toArray(route.tags),
   ]).join(' ');
 
@@ -82,7 +86,9 @@ const getRouteCabins = (route = {}) => {
     ...toCollection(schedule.cabinList),
     ...toCollection(schedule.scheduleCabins),
   ]);
-  const routeLevelCabinName = toCleanString(route.cabinTypeName || route.cabinNameSnapshot);
+  const routeLevelCabinName = toCleanString(
+    route.cabinTypeName || route.cabinNameSnapshot || route.cabinName,
+  );
   const routeLevelCabinId = toCleanString(route.cabinTypeId);
   const routeLevelCabins =
     routeLevelCabinName || routeLevelCabinId
@@ -116,7 +122,7 @@ const getCabinTypeName = (cabin = {}) => {
 
 const getCabinPrices = (cabin = {}) => {
   if (!cabin || typeof cabin !== 'object') return [];
-  return [cabin.salePrice, cabin.adultPrice, cabin.minPrice, cabin.price]
+  return [cabin.salePrice, cabin.marketPrice, cabin.adultPrice, cabin.minPrice, cabin.price]
     .map(toFiniteNumber)
     .filter((value) => value !== undefined);
 };
@@ -159,6 +165,7 @@ const getRoutePrices = (route = {}) =>
   [
     route.minPrice,
     route.salePrice,
+    route.marketPrice,
     route.price,
     ...getRouteCabins(route).flatMap(getCabinPrices),
     ...toCollection(route.schedules).map((schedule) => schedule?.minPrice),
@@ -308,7 +315,7 @@ export function filterRoutesForClient(routes = [], filters = {}) {
     const routeText = getRouteText(route);
     const destinationText = compact([route.destination, route.destinationName]).join(' ');
     const departurePortText = compact([route.departurePort, route.departurePortName]).join(' ');
-    const shipText = compact([route.shipName]).join(' ');
+    const shipText = compact([route.shipName, route.shipNameSnapshot]).join(' ');
 
     if (keyword && !includesText(routeText, keyword)) return false;
     if (
@@ -356,7 +363,7 @@ export function deriveRouteFilterOptions(routes = []) {
   const seenCabinTypes = new Set();
 
   toArray(routes).forEach((route) => {
-    const shipName = toCleanString(route.shipName);
+    const shipName = toCleanString(route.shipName || route.shipNameSnapshot);
     const shipId = toCleanString(route.shipId);
     addUniqueOption(
       ships,

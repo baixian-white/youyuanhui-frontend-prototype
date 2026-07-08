@@ -52,6 +52,10 @@ export interface CruiseCabinMock {
   id: number
   scheduleCode: string
   cabinTypeName: string
+  cabinImageUrl?: string
+  cabinDescription?: string
+  adultCapacity?: number
+  childCapacity?: number
   deck: string
   salePrice: number
   marketPrice: number
@@ -250,6 +254,9 @@ export const cabinRows: CruiseCabinMock[] = [
     id: 201,
     scheduleCode: 'SC-20260812-SHJP',
     cabinTypeName: '海景阳台双人舱',
+    cabinDescription: '带独立阳台和海景休息区，适合双人或亲子入住。',
+    adultCapacity: 2,
+    childCapacity: 1,
     deck: '8-10层',
     salePrice: 529900,
     marketPrice: 599900,
@@ -262,6 +269,9 @@ export const cabinRows: CruiseCabinMock[] = [
     id: 202,
     scheduleCode: 'SC-20260812-SHJP',
     cabinTypeName: '内舱双人房',
+    cabinDescription: '紧凑舒适的基础舱型，适合预算友好的双人出行。',
+    adultCapacity: 2,
+    childCapacity: 0,
     deck: '5-7层',
     salePrice: 389900,
     marketPrice: 429900,
@@ -274,6 +284,9 @@ export const cabinRows: CruiseCabinMock[] = [
     id: 203,
     scheduleCode: 'SC-20260821-TJKR',
     cabinTypeName: '套房家庭舱',
+    cabinDescription: '套房空间更宽敞，含家庭休息区，适合多人家庭入住。',
+    adultCapacity: 2,
+    childCapacity: 2,
     deck: '11层',
     salePrice: 899900,
     marketPrice: 999900,

@@ -52,7 +52,7 @@ export interface ScheduleSummary {
 const LOW_STOCK_THRESHOLD = 10
 
 export const scheduleImportTemplate =
-  '航线ID,航期编号,出发日期,返程日期,起售价,总库存,剩余库存,是否上架,状态'
+  '航线编号,航期编号,出发日期,返程日期,起售价,总库存,剩余库存,是否上架,状态'
 
 export const scheduleImportExample = `${scheduleImportTemplate}
 1,SC-20260805-SHJP,2026-08-05,2026-08-11,3999,120,86,是,启用
@@ -197,7 +197,7 @@ const splitLine = (line: string, delimiter: string) => {
 const detectDelimiter = (line: string) => (line.includes('\t') ? '\t' : ',')
 
 const headerAliases: Record<keyof ScheduleImportRow, string[]> = {
-  routeId: ['航线ID', '路线ID', 'routeId', 'route_id'],
+  routeId: ['航线编号', '航线ID', '路线ID', 'routeId', 'route_id'],
   routeName: ['航线名称', '路线名称', 'routeName', 'route_name'],
   scheduleNo: ['航期编号', '航期号', 'scheduleNo', 'schedule_no'],
   departureDate: ['出发日期', 'departureDate', 'departure_date'],
@@ -249,7 +249,7 @@ const readCell = (
 }
 
 const validateImportRow = (row: ScheduleImportRow) => {
-  if (!row.routeId) return '缺少航线ID'
+  if (!row.routeId) return '缺少航线编号'
   if (!row.scheduleNo) return '缺少航期编号'
   if (!row.departureDate) return '缺少出发日期'
   if (!row.returnDate) return '缺少返程日期'

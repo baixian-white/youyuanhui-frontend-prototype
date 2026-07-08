@@ -122,6 +122,9 @@
             :fit="column.prop === 'qrcodeUrl' ? 'contain' : 'cover'"
           />
           <span v-else-if="column.type === 'image'">-</span>
+          <span v-else-if="column.type === 'textarea'" class="cruise-table-textarea">{{
+            row[column.prop] ?? '-'
+          }}</span>
           <span v-else>{{ row[column.prop] ?? '-' }}</span>
         </template>
       </el-table-column>
@@ -363,6 +366,7 @@
               clearable
               filterable
               class="!w-full"
+              @change="handleFieldChange(field, $event)"
             >
               <el-option
                 v-for="option in fieldOptions(field)"
@@ -598,7 +602,7 @@
   <el-drawer v-model="detailVisible" :title="`${config.title}详情`" size="560px">
     <el-descriptions :column="1" border>
       <el-descriptions-item
-        v-for="column in detailColumns"
+        v-for="column in config.columns"
         :key="column.prop"
         :label="column.label"
       >
@@ -626,6 +630,9 @@
           fit="cover"
         />
         <span v-else-if="column.type === 'image'">-</span>
+        <span v-else-if="column.type === 'textarea'" class="cruise-detail-textarea">{{
+          detailData[column.prop] ?? '-'
+        }}</span>
         <span v-else>{{ detailData[column.prop] ?? '-' }}</span>
       </el-descriptions-item>
     </el-descriptions>
@@ -696,6 +703,18 @@ const visibleFormFields = computed(() =>
 )
 
 const fieldOptions = (field: CruiseField) => loadedOptions[field.prop] || field.options || []
+
+const handleFieldChange = (field: CruiseField, value: any, data: Record<string, any> = formData) => {
+  if (!field.onChange) return
+  const options = fieldOptions(field)
+  field.onChange({
+    value,
+    option: options.find((option) => String(option.value) === String(value)),
+    options,
+    queryParams,
+    formData: data
+  })
+}
 
 const loadFieldOptions = async () => {
   const fields = [
@@ -1177,7 +1196,6 @@ const submitAction = async () => {
 
 const detailVisible = ref(false)
 const detailData = ref<Record<string, any>>({})
-const detailColumns = computed(() => config.detailColumns || config.columns)
 
 const openDetail = async (row: Record<string, any>) => {
   const api = getApi()
@@ -1193,11 +1211,8 @@ const openDetail = async (row: Record<string, any>) => {
 const getStatValue = (prop: string) => {
   if (prop === 'totalRoutes') return total.value
   if (prop === 'onShelfRoutes') return list.value.filter((row) => row.onShelf === true).length
-  if (prop === 'lowestPrice') {
-    const prices = list.value.map((row) => Number(row.minPrice || 0)).filter(Boolean)
-    return prices.length ? formatMoney(Math.min(...prices)) : '-'
-  }
   if (prop === 'totalCabins') return total.value
+  if (prop === 'onShelfCabins') return list.value.filter((row) => row.onShelf === true).length
   if (prop === 'availableStock') {
     return list.value.reduce((sum, row) => sum + Number(row.remainingSeats || 0), 0)
   }
@@ -1290,11 +1305,27 @@ onMounted(async () => {
   background: #fff;
 }
 
+.cruise-table-textarea {
+  display: -webkit-box;
+  max-height: 44px;
+  overflow: hidden;
+  text-align: left;
+  white-space: pre-line;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
 .cruise-detail-image {
   width: 220px;
   height: 124px;
   border-radius: 6px;
   background: var(--el-fill-color-light);
+}
+
+.cruise-detail-textarea {
+  display: block;
+  white-space: pre-line;
+  line-height: 1.6;
 }
 
 .cruise-upload-with-actions {

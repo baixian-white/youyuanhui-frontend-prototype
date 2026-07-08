@@ -62,7 +62,7 @@
             <span>{{ item.scheduleNo }}</span>
             <CruiseStatusTag :status="item.status" status-type="common" />
           </div>
-          <div class="inventory-route">路线 ID：{{ item.routeId }}</div>
+          <div class="inventory-route">航线编号：{{ item.routeId }}</div>
           <el-progress
             :percentage="getSchedulePercent(item)"
             :status="item.remainingSeats === 0 ? 'exception' : item.remainingSeats < 80 ? 'warning' : 'success'"

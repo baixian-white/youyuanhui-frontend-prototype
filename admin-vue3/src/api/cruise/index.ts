@@ -93,6 +93,7 @@ const portIdMap = toIdMap(routeRows, 'departurePort')
 const destinationIdMap = toIdMap(routeRows, 'destination')
 const cabinTypeIdMap = toIdMap(cabinRows, 'cabinTypeName')
 const routeIdMap = new Map(routeRows.map((row) => [row.routeName, row.id]))
+const routeCodeMap = new Map(routeRows.map((row) => [row.routeName, row.routeCode]))
 const scheduleIdMap = new Map(scheduleRows.map((row) => [row.scheduleCode, row.id]))
 const scheduleByCodeMap = new Map(
   scheduleRows.map((row) => [
@@ -101,6 +102,8 @@ const scheduleByCodeMap = new Map(
       ...row,
       scheduleNo: row.scheduleCode,
       routeId: routeIdMap.get(row.routeName),
+      routeNo: routeCodeMap.get(row.routeName),
+      routeCode: routeCodeMap.get(row.routeName),
       routeName: row.routeName
     }
   ])
@@ -131,6 +134,8 @@ const buildMockStore = (): Store => ({
     ...row,
     scheduleNo: row.scheduleCode,
     routeId: routeIdMap.get(row.routeName),
+    routeNo: routeCodeMap.get(row.routeName),
+    routeCode: routeCodeMap.get(row.routeName),
     routeNameSnapshot: row.routeName,
     shipNameSnapshot: row.shipName,
     totalSeats: row.totalCabins,
@@ -145,6 +150,8 @@ const buildMockStore = (): Store => ({
     return {
       ...row,
       routeId: schedule?.routeId,
+      routeNo: schedule?.routeNo,
+      routeCode: schedule?.routeCode,
       routeName: schedule?.routeName,
       routeNameSnapshot: schedule?.routeName,
       scheduleId,

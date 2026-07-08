@@ -24,7 +24,7 @@ export function buildDateOptions(schedules = []) {
       scheduleCode: item.scheduleCode || item.scheduleNo,
       departureDate: item.departureDate,
       returnDate: item.returnDate,
-      minPrice: toNumber(item.minPrice ?? item.salePrice),
+      minPrice: toNumber(item.minPrice ?? item.salePrice ?? item.marketPrice),
       availableInventory,
       disabled: availableInventory <= 0,
     };
@@ -53,13 +53,22 @@ export function buildCabinOptions(cabins = [], scheduleId) {
   return matchedCabins.map((item) => {
     const availableInventory = getInventory(item);
     const salePrice = toNumber(item.salePrice);
+    const adultCapacity = toNumber(item.adultCapacity ?? item.adultCount ?? item.adults, 0);
+    const childCapacity = toNumber(item.childCapacity ?? item.childCount ?? item.children, 0);
+    const capacity = toNumber(item.capacity || item.maxOccupancy, adultCapacity + childCapacity || 2);
+    const cabinName = item.cabinTypeName || item.cabinNameSnapshot || item.cabinName || item.name;
     return {
       ...item,
+      cabinTypeName: cabinName,
+      imageUrl: item.cabinImageUrl || item.imageUrl || item.coverImageUrl,
+      description: item.cabinDescription || item.description || item.introduction,
+      adultCapacity,
+      childCapacity,
       salePrice,
       availableInventory,
       disabled: availableInventory <= 0,
       differenceText: buildDifferenceText(salePrice, standardPrice),
-      capacity: toNumber(item.capacity || item.maxOccupancy || 2, 2),
+      capacity,
     };
   });
 }
@@ -107,11 +116,11 @@ export function buildTentativeOrder({
     nextStatusText: '等待客服确认',
     orderTypeText: '航线订单',
     priceDiffStatusText: '客服确认后如有差价再通知支付',
-    routeName: route.routeName,
-    shipName: route.shipName,
+    routeName: route.routeName || route.routeNameSnapshot || route.productName,
+    shipName: route.shipName || route.shipNameSnapshot,
     departureDate: schedule.departureDate,
     returnDate: schedule.returnDate,
-    cabinTypeName: cabin.cabinTypeName,
+    cabinTypeName: cabin.cabinTypeName || cabin.cabinNameSnapshot || cabin.cabinName,
     passengerCount: selectedPassengers.length,
     passengerNames: selectedPassengers.map((item) => item.name).filter(Boolean),
     contactName: contact.contactName,

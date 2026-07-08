@@ -39,9 +39,9 @@
           <view v-for="cabin in cabins" :key="cabin.id" :class="['cabin-card', cabin.disabled ? 'disabled' : '']">
             <image class="cabin-image" :src="cabinImage(cabin)" mode="aspectFill" />
             <view class="cabin-info">
-              <view class="cabin-title">{{ cabin.cabinTypeName }}</view>
+            <view class="cabin-title">{{ cabinDisplayName(cabin) }}</view>
               <view class="cabin-sub">
-                {{ cabin.deck }} · 可住 {{ cabin.capacity }} 人 · 余 {{ cabin.availableInventory }} 间
+                {{ cabinCapacityText(cabin) }} · 余 {{ cabin.availableInventory }} 间
               </view>
               <view class="cabin-meta">舱房：{{ cabin.areaText || '11.7 ~ 22.6㎡' }} {{ cabin.balconyText || '阳台：以实际为准' }}</view>
               <view class="cabin-desc">{{ cabin.description || '含邮轮基础住宿、基础餐饮与公共娱乐设施使用。' }}</view>
@@ -100,7 +100,20 @@
   }
 
   function cabinImage(cabin = {}) {
-    return cabin.imageUrl || (String(cabin.cabinTypeName || '').includes('套') ? '/static/cruise/cabin-suite.png' : '/static/cruise/cabin-standard.png');
+    return cabin.imageUrl || (String(cabinDisplayName(cabin)).includes('套') ? '/static/cruise/cabin-suite.png' : '/static/cruise/cabin-standard.png');
+  }
+
+  function cabinDisplayName(cabin = {}) {
+    return cabin.cabinTypeName || cabin.cabinNameSnapshot || cabin.cabinName || '舱型待定';
+  }
+
+  function cabinCapacityText(cabin = {}) {
+    const adult = cabin.adultCapacity ?? cabin.adultCount ?? cabin.adults;
+    const child = cabin.childCapacity ?? cabin.childCount ?? cabin.children;
+    if (adult !== undefined || child !== undefined) {
+      return `大人 ${adult ?? 0} 人 / 小孩 ${child ?? 0} 人`;
+    }
+    return `可住 ${cabin.capacity || cabin.maxOccupancy || 2} 人`;
   }
 
   function isLowInventory(cabin = {}) {

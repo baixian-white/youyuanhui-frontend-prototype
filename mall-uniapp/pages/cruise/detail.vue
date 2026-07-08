@@ -18,10 +18,10 @@
         </view>
 
         <view class="product-panel">
-          <view class="route-title">{{ routeTitle }}</view>
-          <view class="ship-name">{{ route.shipName }}</view>
+          <view class="route-title">{{ displayRouteName }}</view>
+          <view class="ship-name">{{ displayShipName }}</view>
           <view class="trip-line">
-            {{ route.days }}天{{ route.nights }}晚｜{{ tripDateText }}出发
+            {{ durationText }}｜{{ tripDateText }}出发
             <text class="date-link" @tap="goCabins">更多出发日期</text>
           </view>
           <view class="benefit-tags">
@@ -30,9 +30,9 @@
           <view class="price-label">限时优惠价（含税）</view>
           <view class="price-row">
             <text class="currency">¥</text>
-            <text class="price-main">{{ fen2yuan(route.minPrice) }}</text>
+            <text class="price-main">{{ fen2yuan(routeStartPrice) }}</text>
             <text class="price-unit">/人起</text>
-            <text class="market-price">¥{{ fen2yuan(marketPrice) }}/人起</text>
+            <text class="market-price">¥{{ fen2yuan(routeMarketPrice) }}/人起</text>
             <text class="price-help">价格说明？</text>
           </view>
           <view class="booking-note">立即预定 · 客服确认后再支付</view>
@@ -82,8 +82,11 @@
             >
               <image class="cabin-image" :src="cabinImage(cabin)" mode="aspectFill" />
               <view class="cabin-info">
-                <view class="cabin-title">{{ cabin.cabinTypeName }}</view>
-                <view class="cabin-meta">舱房：{{ cabin.areaText || '11.7 ~ 22.6㎡' }} {{ cabin.balconyText || '阳台：以实际为准' }}</view>
+                <view class="cabin-title">{{ cabinDisplayName(cabin) }}</view>
+                <view class="cabin-meta">{{ cabinCapacityText(cabin) }}</view>
+                <view v-if="cabinDescription(cabin)" class="cabin-desc">
+                  {{ cabinDescription(cabin) }}
+                </view>
                 <button class="ar-btn ss-reset-button">AR看房</button>
                 <view v-if="!isCabinAvailable(cabin)" class="soldout">该房型已售罄</view>
                 <view v-else-if="isLowInventory(cabin)" class="warning">该房型即将售罄</view>
@@ -102,10 +105,10 @@
           </view>
         </view>
 
-        <view v-if="route.daysPlan?.length" class="route-section">
-          <view class="section-title">航线详情</view>
-          <view class="itinerary">
-            <view v-for="day in route.daysPlan" :key="day.day" class="day-row">
+        <view v-if="routeItineraryDays.length || routeItineraryText" class="route-section">
+          <view class="section-title">行程安排</view>
+          <view v-if="routeItineraryDays.length" class="itinerary">
+            <view v-for="day in routeItineraryDays" :key="day.day" class="day-row">
               <view class="day-side">
                 <view class="anchor-icon">⚓</view>
                 <view class="day-label">第{{ day.day }}天</view>
@@ -117,6 +120,7 @@
               </view>
             </view>
           </view>
+          <view v-else class="section-content">{{ routeItineraryText }}</view>
         </view>
 
         <view
@@ -169,23 +173,41 @@
   const selectedCabin = computed(() =>
     cabins.value.find((item) => Number(item.id) === Number(selectedCabinId.value)),
   );
-  const heroImage = computed(() => route.value?.coverImageUrl || '/static/cruise/cruise-pool-hero.png');
-  const routeVisualImage = computed(() => route.value?.coverImageUrl || '/static/cruise/cruise-deck-hero.png');
-  const marketPrice = computed(() => Math.round(Number(route.value?.minPrice || 0) * 1.22));
+  const heroImage = computed(
+    () => route.value?.routeImageUrl || route.value?.coverImageUrl || '/static/cruise/cruise-pool-hero.png',
+  );
+  const routeVisualImage = computed(
+    () => route.value?.routeImageUrl || route.value?.coverImageUrl || '/static/cruise/cruise-deck-hero.png',
+  );
+  const routeStartPrice = computed(() => {
+    const directPrice = Number(route.value?.salePrice ?? route.value?.minPrice ?? route.value?.price ?? 0);
+    const cabinPrices = cabins.value.map((item) => Number(item.salePrice || 0)).filter((price) => price > 0);
+    if (cabinPrices.length) return Math.min(...cabinPrices);
+    return directPrice;
+  });
+  const routeMarketPrice = computed(
+    () => Number(route.value?.marketPrice || 0) || Math.round(Number(routeStartPrice.value || 0) * 1.22),
+  );
   const tripDateText = computed(() => selectedSchedule.value?.departureDate || route.value?.departureDates?.[0] || '-');
-  const routeTitle = computed(() => {
-    const start = compactPort(route.value?.departurePort || '出发港');
-    const dest = String(route.value?.destination || '')
-      .split(/[\/／|]/)
-      .map((item) => item.trim())
-      .filter(Boolean)
-      .join('-');
-    return [start, dest, start].filter(Boolean).join('-');
+  const displayRouteName = computed(() =>
+    firstFilled(route.value?.routeName, route.value?.routeNameSnapshot, route.value?.productName, '精选邮轮航线'),
+  );
+  const displayShipName = computed(() =>
+    firstFilled(route.value?.shipName, route.value?.shipNameSnapshot, '邮轮待定'),
+  );
+  const durationText = computed(() => {
+    const days = route.value?.durationDays ?? route.value?.days;
+    const nights = route.value?.durationNights ?? route.value?.nights;
+    if (days && nights) return `${days}天${nights}晚`;
+    if (days) return `${days}天`;
+    return '天数待定';
   });
   const benefitTags = computed(() => {
-    const tags = Array.isArray(route.value?.tags) ? route.value.tags : [];
-    return ['第三四人船票0元', '限时赠送1G WIFI', '送400港币船上消费金', ...tags].slice(0, 6);
+    const tags = Array.isArray(route.value?.tags) ? route.value.tags : splitTags(route.value?.routeTags);
+    return tags.slice(0, 6);
   });
+  const routeItineraryDays = computed(() => (Array.isArray(route.value?.daysPlan) ? route.value.daysPlan : []));
+  const routeItineraryText = computed(() => firstFilled(route.value?.itineraryContent, route.value?.routeItineraryContent));
   const selectedCabinQuantity = computed(() => (selectedCabin.value ? cabinCount(selectedCabin.value) : 0));
   const bottomAmount = computed(() => {
     if (!selectedCabin.value || !selectedCabinQuantity.value) return 0;
@@ -200,13 +222,15 @@
         title: '邮轮介绍',
         types: ['SHIP_INTRO'],
         keywords: ['邮轮', '邮轮设施', '船舶'],
-        fallback: `${route.value.shipName || '本航线邮轮'}提供餐饮、娱乐、亲子活动和公共休闲空间，具体设施以实际船舶为准。`,
+        directContent: firstFilled(route.value.shipDescription, route.value.shipFacilities),
+        fallback: `${displayShipName.value || '本航线邮轮'}提供餐饮、娱乐、亲子活动和公共休闲空间，具体设施以实际船舶为准。`,
       },
       {
-        key: 'fee-included',
-        title: '费用包含',
+        key: 'fee',
+        title: '费用说明',
         types: ['FEE_INCLUDED'],
-        keywords: ['费用包含', '包含'],
+        keywords: ['费用说明', '费用包含', '包含'],
+        directContent: route.value.feeDescription,
         fallback: '所选舱型住宿；邮轮基础餐饮；船上开放公共设施；航线基础服务费。',
       },
       {
@@ -214,12 +238,13 @@
         title: '预订须知',
         types: ['BOOKING_NOTICE'],
         keywords: ['预订须知', '预定须知', '证件', '签证'],
+        directContent: route.value.bookingNotice,
         fallback: '提交预订后由客服确认航期、舱位、价格和出行材料，再进入后续支付或补差流程。',
       },
     ];
     return configs.map((config) => {
       const matched = findRouteSection(config);
-      const content = matched?.content || config.fallback;
+      const content = config.directContent || matched?.content || config.fallback;
       return {
         key: config.key,
         title: matched?.title || config.title,
@@ -228,6 +253,17 @@
       };
     });
   });
+
+  function firstFilled(...values) {
+    return values.map((value) => String(value ?? '').trim()).find(Boolean) || '';
+  }
+
+  function splitTags(value = '') {
+    return String(value || '')
+      .split(/[，,、/|]/)
+      .map((item) => item.trim())
+      .filter(Boolean);
+  }
 
   function compactPort(port = '') {
     return String(port)
@@ -255,7 +291,24 @@
   }
 
   function cabinImage(cabin = {}) {
-    return cabin.imageUrl || (String(cabin.cabinTypeName || '').includes('套') ? '/static/cruise/cabin-suite.png' : '/static/cruise/cabin-standard.png');
+    return cabin.cabinImageUrl || cabin.imageUrl || (String(cabinDisplayName(cabin)).includes('套') ? '/static/cruise/cabin-suite.png' : '/static/cruise/cabin-standard.png');
+  }
+
+  function cabinDisplayName(cabin = {}) {
+    return firstFilled(cabin.cabinTypeName, cabin.cabinNameSnapshot, cabin.cabinName, '舱型待定');
+  }
+
+  function cabinDescription(cabin = {}) {
+    return firstFilled(cabin.cabinDescription, cabin.description, cabin.introduction);
+  }
+
+  function cabinCapacityText(cabin = {}) {
+    const adult = cabin.adultCapacity ?? cabin.adultCount ?? cabin.adults;
+    const child = cabin.childCapacity ?? cabin.childCount ?? cabin.children;
+    if (adult !== undefined || child !== undefined) {
+      return `可住：大人 ${adult ?? 0} 人 / 小孩 ${child ?? 0} 人`;
+    }
+    return `可住 ${cabin.capacity || cabin.maxOccupancy || 2} 人`;
   }
 
   function getScheduleInventory(schedule = {}) {
@@ -269,12 +322,13 @@
   }
 
   function isCabinAvailable(cabin) {
-    if (cabin.availableInventory === undefined || cabin.availableInventory === null) return true;
-    return Number(cabin.availableInventory) > 0;
+    const inventory = getScheduleInventory(cabin);
+    if (inventory === undefined || inventory === null || inventory === '') return true;
+    return Number(inventory) > 0;
   }
 
   function isLowInventory(cabin) {
-    const inventory = Number(cabin.availableInventory || 0);
+    const inventory = Number(getScheduleInventory(cabin) || 0);
     return inventory > 0 && inventory <= 24;
   }
 
@@ -727,6 +781,13 @@
     color: #aaa;
     font-size: 23rpx;
     line-height: 1.28;
+  }
+
+  .cabin-desc {
+    margin-top: 10rpx;
+    color: #777;
+    font-size: 23rpx;
+    line-height: 1.45;
   }
 
   .ar-btn {

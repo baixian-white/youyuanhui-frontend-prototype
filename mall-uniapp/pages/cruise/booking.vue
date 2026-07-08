@@ -67,7 +67,7 @@
         <image class="route-hero-image" :src="routeCover" mode="aspectFill" />
         <view class="route-hero-mask"></view>
         <view class="hero-eyebrow">{{ route.departurePort }} 出发 · {{ route.shipName }}</view>
-        <view class="hero-title">{{ route.routeName }}</view>
+        <view class="hero-title">{{ routeDisplayName(route) }}</view>
         <view class="hero-meta">{{ route.destination }} · 客服确认后再支付</view>
       </view>
 
@@ -120,7 +120,7 @@
           <view class="cabin-top">
             <view>
               <view class="cabin-title">{{ item.cabinTypeName }}</view>
-              <view class="cabin-sub">{{ item.deck || '邮轮甲板' }} · 可住 {{ item.capacity }} 人</view>
+              <view class="cabin-sub">{{ cabinCapacityText(item) }}</view>
             </view>
             <view class="cabin-price">￥{{ fen2yuan(item.salePrice) }}</view>
           </view>
@@ -365,6 +365,19 @@
       return;
     }
     selectedCabinId.value = cabin.id;
+  }
+
+  function routeDisplayName(routeInfo = {}) {
+    return routeInfo.routeName || routeInfo.routeNameSnapshot || routeInfo.productName || '精选邮轮航线';
+  }
+
+  function cabinCapacityText(cabin = {}) {
+    const adult = cabin.adultCapacity ?? cabin.adultCount ?? cabin.adults;
+    const child = cabin.childCapacity ?? cabin.childCount ?? cabin.children;
+    if (adult !== undefined || child !== undefined) {
+      return `大人 ${adult ?? 0} 人 / 小孩 ${child ?? 0} 人`;
+    }
+    return `可住 ${cabin.capacity || cabin.maxOccupancy || 2} 人`;
   }
 
   function onPassengerChange(event) {

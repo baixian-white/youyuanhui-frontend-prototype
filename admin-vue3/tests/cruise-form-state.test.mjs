@@ -160,7 +160,8 @@ test('route management exposes ship and port names instead of raw ids', async ()
   const routeConfig = cruisePageConfigs.route
   const formField = (prop) => routeConfig.formFields.find((field) => field.prop === prop)
   const column = (prop) => routeConfig.columns.find((item) => item.prop === prop)
-  const detailColumn = (prop) => routeConfig.detailColumns.find((item) => item.prop === prop)
+  const upShelfAction = routeConfig.actions.find((action) => action.label === '上架')
+  const downShelfAction = routeConfig.actions.find((action) => action.label === '下架')
 
   assert.equal(routeConfig.title, '航线管理')
   assert.equal(routeConfig.addButtonText, '新增航线')
@@ -171,31 +172,103 @@ test('route management exposes ship and port names instead of raw ids', async ()
   assert.equal(formField('destinationIds'), undefined)
   assert.equal(formField('destinationName')?.label, '目的地名称')
   assert.equal(formField('coverImageUrl')?.type, 'uploadImage')
+  assert.equal(formField('minPrice'), undefined)
   assert.equal(formField('sort'), undefined)
   assert.equal(column('shipId'), undefined)
   assert.equal(column('departurePortId'), undefined)
   assert.equal(column('shipName')?.label, '邮轮名称')
-  assert.equal(column('departurePortName')?.label, '出发港名称')
+  assert.equal(column('departurePortName')?.label, '港口')
+  assert.equal(column('durationDays')?.label, '天数')
+  assert.equal(column('coverImageUrl')?.type, 'image')
+  assert.equal(column('itineraryContent')?.label, '行程安排')
+  assert.equal(column('itineraryContent')?.type, 'textarea')
+  assert.equal(column('feeDescription')?.label, '费用说明')
+  assert.equal(column('feeDescription')?.type, 'textarea')
+  assert.equal(column('bookingNotice')?.label, '预定须知')
+  assert.equal(column('bookingNotice')?.type, 'textarea')
   assert.equal(column('onShelf'), undefined)
+  assert.equal(column('minPrice'), undefined)
   assert.equal(column('sort'), undefined)
-  assert.equal(detailColumn('onShelf')?.label, '是否上架')
-  assert.equal(detailColumn('summary')?.label, '摘要')
-  assert.equal(detailColumn('detailContent')?.label, '行程详情')
-  assert.equal(detailColumn('sort'), undefined)
-  assert.ok(routeConfig.actions.some((action) => action.label === '上架'))
-  assert.ok(routeConfig.actions.some((action) => action.label === '下架'))
+  assert.equal(routeConfig.statCards.some((card) => card.prop === 'lowestPrice'), false)
+  assert.ok(upShelfAction)
+  assert.ok(downShelfAction)
+  assert.match(String(upShelfAction.api), /status:\s*['"]ON_SALE['"]/)
+  assert.match(String(downShelfAction.api), /status:\s*['"]OFF_SALE['"]/)
 })
 
-test('route management keeps duration and starting price in the basic form area', async () => {
+test('route management keeps duration in the basic form area', async () => {
   const { cruisePageConfigs } = await loadCruiseConfigModule()
   const routeFields = cruisePageConfigs.route.formFields
   const indexOf = (prop) => routeFields.findIndex((field) => field.prop === prop)
 
   assert.ok(indexOf('durationDays') > indexOf('destinationName'))
   assert.ok(indexOf('durationNights') > indexOf('durationDays'))
-  assert.ok(indexOf('minPrice') > indexOf('durationNights'))
-  assert.ok(indexOf('minPrice') < indexOf('coverImageUrl'))
+  assert.equal(indexOf('minPrice'), -1)
   assert.ok(indexOf('coverImageUrl') < indexOf('itineraryContent'))
+})
+
+test('schedule management uses status as shelf state', async () => {
+  const { cruisePageConfigs } = await loadCruiseConfigModule()
+  const config = cruisePageConfigs.schedule
+  const searchField = (prop) => config.searchFields.find((field) => field.prop === prop)
+  const formField = (prop) => config.formFields.find((field) => field.prop === prop)
+  const column = (prop) => config.columns.find((item) => item.prop === prop)
+  const upShelfAction = config.actions.find((action) => action.label === '上架')
+  const downShelfAction = config.actions.find((action) => action.label === '下架')
+
+  assert.equal(searchField('routeId')?.label, '航线名称')
+  assert.equal(searchField('routeId')?.type, 'select')
+  assert.equal(searchField('onShelf'), undefined)
+  assert.doesNotMatch(config.subtitle, /起售价/)
+  assert.doesNotMatch(config.subtitle, /预订截止|提前确认天数/)
+  assert.deepEqual(
+    searchField('status')?.options.map((option) => option.label),
+    ['上架', '下架']
+  )
+  assert.equal(formField('routeSelector')?.label, '航线名称')
+  assert.equal(formField('routeSelector')?.type, 'select')
+  assert.equal(formField('routeId')?.label, '航线编号')
+  assert.equal(formField('routeId')?.disabled, true)
+  assert.equal(formField('onShelf'), undefined)
+  assert.equal(formField('bookingDeadline'), undefined)
+  assert.equal(formField('serviceConfirmDaysBefore'), undefined)
+  assert.deepEqual(
+    formField('status')?.options.map((option) => option.value),
+    ['ON_SALE', 'OFF_SALE']
+  )
+  assert.equal(column('onShelf'), undefined)
+  assert.equal(column('bookingDeadline'), undefined)
+  assert.equal(column('serviceConfirmDaysBefore'), undefined)
+  assert.equal(column('routeId')?.label, '航线编号')
+  assert.equal(column('routeName')?.label, '航线名称')
+  assert.equal(formField('minPrice'), undefined)
+  assert.equal(column('minPrice'), undefined)
+  assert.equal(column('status')?.statusType, 'shelf')
+  assert.match(String(upShelfAction.api), /status:\s*['"]ON_SALE['"]/)
+  assert.match(String(downShelfAction.api), /status:\s*['"]OFF_SALE['"]/)
+
+  const selectedFormData = { routeId: undefined }
+  formField('routeSelector')?.onChange({
+    value: 8,
+    option: { label: '上海日本航线', value: 8 },
+    options: [],
+    queryParams: {},
+    formData: selectedFormData
+  })
+  assert.equal(selectedFormData.routeId, 8)
+  assert.equal(selectedFormData.routeNameSnapshot, '上海日本航线')
+
+  const submitData = config.buildSubmitData({
+    routeSelector: 8,
+    routeId: 8,
+    routeNameSnapshot: '上海日本航线',
+    scheduleNo: 'SC-SAMPLE',
+    status: 'ON_SALE'
+  })
+  assert.equal(submitData.routeSelector, undefined)
+  assert.equal(submitData.routeId, 8)
+  assert.equal(submitData.routeNameSnapshot, '上海日本航线')
+  assert.equal(submitData.onShelf, true)
 })
 
 test('route form separates itinerary fee and booking notice while keeping backend detailContent', async () => {
@@ -427,8 +500,6 @@ test('banner edit form derives upload image list from backend image fields', asy
 test('admin price inputs are configured in yuan instead of cents', async () => {
   const { cruisePageConfigs } = await loadCruiseConfigModule()
   const yuanFields = [
-    ['route', 'minPrice'],
-    ['schedule', 'minPrice'],
     ['productPublish', 'salePrice'],
     ['productPublish', 'marketPrice'],
     ['productPublish', 'singleRoomDiffPrice'],
@@ -459,14 +530,49 @@ test('schedule cabin form keeps only cabin relation and base fields', async () =
   const field = (prop) => config.formFields.find((item) => item.prop === prop)
   const searchField = (prop) => config.searchFields.find((item) => item.prop === prop)
   const column = (prop) => config.columns.find((item) => item.prop === prop)
+  const upShelfAction = config.actions.find((action) => action.label === '上架')
+  const downShelfAction = config.actions.find((action) => action.label === '下架')
 
   assert.match(config.subtitle, /航线.*航期.*舱型/)
   assert.doesNotMatch(config.subtitle, /价格|差价|划线价|库存/)
   assert.doesNotMatch(config.subtitle, /库存/)
+  assert.equal(searchField('scheduleId')?.label, '航期编号')
+  assert.deepEqual(
+    searchField('status')?.options.map((option) => option.label),
+    ['上架', '下架']
+  )
   assert.equal(searchField('cabinTypeId'), undefined)
   assert.equal(field('cabinTypeId'), undefined)
+  assert.equal(field('scheduleId')?.label, '航期编号')
   assert.equal(field('cabinNameSnapshot')?.label, '舱型名称')
+  assert.deepEqual(
+    field('status')?.options.map((option) => option.value),
+    ['ON_SALE', 'OFF_SALE']
+  )
+  assert.deepEqual(
+    config.columns.map((item) => item.prop),
+    [
+      'routeNo',
+      'routeName',
+      'scheduleNo',
+      'departureDate',
+      'returnDate',
+      'cabinNo',
+      'cabinNameSnapshot',
+      'status'
+    ]
+  )
+  assert.equal(column('routeNo')?.label, '航线编号')
+  assert.equal(column('routeName')?.label, '航线名称')
+  assert.equal(column('scheduleNo')?.label, '航期编号')
+  assert.equal(column('departureDate')?.label, '出发日期')
+  assert.equal(column('returnDate')?.label, '返程日期')
+  assert.equal(column('scheduleName'), undefined)
+  assert.equal(column('cabinNo')?.label, '舱型编号')
   assert.equal(column('cabinNameSnapshot')?.label, '舱型名称')
+  assert.equal(column('status')?.statusType, 'shelf')
+  assert.equal(column('scheduleId'), undefined)
+  assert.equal(column('cabinProductKey'), undefined)
   assert.equal(field('salePrice'), undefined)
   assert.equal(field('marketPrice'), undefined)
   assert.equal(field('priceRuleMode'), undefined)
@@ -482,21 +588,37 @@ test('schedule cabin form keeps only cabin relation and base fields', async () =
   assert.equal(field('soldSeats'), undefined)
 
   const normalizedRow = config.normalizeRow({
+    routeId: 1,
+    routeNameSnapshot: '上海出发日本五晚六日',
     scheduleId: 101,
+    scheduleNo: 'SC-SAMPLE',
+    departureDate: '2026-08-05',
+    returnDate: '2026-08-11',
     cabinTypeId: 8,
-    cabinTypeNameSnapshot: '海景阳台双人舱'
+    cabinTypeNameSnapshot: '海景阳台双人舱',
+    onShelf: true,
+    status: 'LOW_STOCK'
   })
+  assert.equal(normalizedRow.routeNo, 1)
+  assert.equal(normalizedRow.routeName, '上海出发日本五晚六日')
+  assert.equal(normalizedRow.scheduleNo, 'SC-SAMPLE')
+  assert.equal(normalizedRow.cabinNo, 8)
   assert.equal(normalizedRow.cabinNameSnapshot, '海景阳台双人舱')
-  assert.equal(normalizedRow.cabinProductKey, '101 / 海景阳台双人舱')
+  assert.equal(normalizedRow.status, 'ON_SALE')
+  assert.equal(normalizedRow.onShelf, true)
+  assert.equal(normalizedRow.cabinProductKey, undefined)
   assert.equal(normalizedRow.uniquePriceKey, undefined)
   assert.equal(Boolean(config.actions?.some((action) => action.label === '调整库存')), false)
+  assert.match(String(upShelfAction.api), /status:\s*['"]ON_SALE['"]/)
+  assert.match(String(downShelfAction.api), /status:\s*['"]OFF_SALE['"]/)
+  assert.equal(config.buildSubmitData({ status: 'ON_SALE' }).onShelf, true)
   assert.deepEqual(
     config.statCards?.map((card) => card.prop),
-    ['totalCabins', 'enabledCabins']
+    ['totalCabins', 'onShelfCabins']
   )
 })
 
-test('cruise price fields explain the route schedule cabin price hierarchy', async () => {
+test('product publish price field explains the price hierarchy', async () => {
   const { cruisePageConfigs } = await loadCruiseConfigModule()
   const hierarchyPattern = /航线价格.*低于航期价格.*航期价格.*低于舱型价格/
   const routeMinPrice = cruisePageConfigs.route.formFields.find(
@@ -512,8 +634,8 @@ test('cruise price fields explain the route schedule cabin price hierarchy', asy
     (field) => field.prop === 'salePrice'
   )
 
-  assert.match(routeMinPrice?.remark || '', hierarchyPattern)
-  assert.match(scheduleMinPrice?.remark || '', hierarchyPattern)
+  assert.equal(routeMinPrice, undefined)
+  assert.equal(scheduleMinPrice, undefined)
   assert.equal(cabinSalePrice, undefined)
   assert.match(publishSalePrice?.remark || '', hierarchyPattern)
 })
@@ -521,6 +643,17 @@ test('cruise price fields explain the route schedule cabin price hierarchy', asy
 test('product publish submit data generates strike-through price and clamps inventory', async () => {
   const { calculateMarketPriceYuan, cruisePageConfigs } = await loadCruiseConfigModule()
   const config = cruisePageConfigs.productPublish
+  const formField = (prop) => config.formFields.find((field) => field.prop === prop)
+  const column = (prop) => config.columns.find((item) => item.prop === prop)
+
+  assert.match(config.subtitle, /预订截止.*提前确认天数/)
+  assert.equal(formField('bookingDeadline')?.label, '预订截止')
+  assert.equal(formField('bookingDeadline')?.type, 'datetime')
+  assert.equal(formField('serviceConfirmDaysBefore')?.label, '提前确认天数')
+  assert.equal(formField('serviceConfirmDaysBefore')?.type, 'number')
+  assert.equal(column('bookingDeadline')?.label, '预订截止')
+  assert.equal(column('bookingDeadline')?.type, 'date')
+  assert.equal(column('serviceConfirmDaysBefore')?.label, '提前确认天数')
 
   assert.equal(
     calculateMarketPriceYuan({
@@ -553,6 +686,8 @@ test('product publish submit data generates strike-through price and clamps inve
       singleRoomDiffPrice: 600,
       totalSeats: 120,
       remainingSeats: 140,
+      bookingDeadline: '2026-07-20 18:00:00',
+      serviceConfirmDaysBefore: 3,
       onShelf: true,
       status: 0
     },
@@ -568,6 +703,8 @@ test('product publish submit data generates strike-through price and clamps inve
   assert.equal(fixedSubmitData.scheduleCabinId, 5001)
   assert.equal(fixedSubmitData.cabinTypeId, undefined)
   assert.equal(fixedSubmitData.childPrice, undefined)
+  assert.equal(fixedSubmitData.bookingDeadline, '2026-07-20 18:00:00')
+  assert.equal(fixedSubmitData.serviceConfirmDaysBefore, 3)
   assert.deepEqual(JSON.parse(fixedSubmitData.priceRuleSnapshot), {
     diffMode: 'FIXED_DIFF',
     fixedDiffPrice: 60000,

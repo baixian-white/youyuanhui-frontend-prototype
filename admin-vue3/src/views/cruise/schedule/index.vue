@@ -247,7 +247,7 @@
           v-model="importText"
           type="textarea"
           :rows="12"
-          placeholder="航线ID,航期编号,出发日期,返程日期,起售价,总库存,剩余库存,是否上架,状态"
+          placeholder="航线编号,航期编号,出发日期,返程日期,起售价,总库存,剩余库存,是否上架,状态"
         />
       </div>
 
@@ -257,7 +257,7 @@
           <span>{{ importResult.validRows.length }} 条可导入，{{ importResult.invalidRows.length }} 条需修正</span>
         </div>
         <el-table :data="importResult.validRows" height="230" border size="small">
-          <el-table-column prop="routeId" label="航线ID" width="82" />
+          <el-table-column prop="routeId" label="航线编号" width="92" />
           <el-table-column prop="scheduleNo" label="航期编号" min-width="156" />
           <el-table-column prop="departureDate" label="出发" width="104" />
           <el-table-column prop="returnDate" label="返程" width="104" />
