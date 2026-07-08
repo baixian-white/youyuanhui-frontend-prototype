@@ -1,0 +1,14 @@
+{
+  "name": "youyuanhui-frontend-prototype",
+  "version": "0.1.0",
+  "private": true,
+  "description": "游园荟前端原型抽离工程",
+  "scripts": {
+    "admin:install": "cd admin-vue3 && pnpm install",
+    "admin:dev": "cd admin-vue3 && pnpm dev",
+    "admin:build": "cd admin-vue3 && pnpm build:local",
+    "mall:install": "cd mall-uniapp && npm install",
+    "mall:dev:h5": "cd mall-uniapp && npm run dev:h5",
+    "mall:build:h5": "cd mall-uniapp && npm run build:h5"
+  }
+}

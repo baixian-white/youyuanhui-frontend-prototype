@@ -1,0 +1,40 @@
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
+const test = require('node:test')
+
+const projectRoot = path.resolve(__dirname, '..')
+const readSource = (relativePath) => fs.readFileSync(path.join(projectRoot, relativePath), 'utf8')
+
+test('admin cruise api can switch between demo mock data and backend request mode', () => {
+  const apiSource = readSource('src/api/cruise/index.ts')
+  const configSource = readSource('src/config/cruise.ts')
+
+  assert.match(apiSource, /from ['"]@\/config\/axios['"]/, 'backend mode should keep the request client')
+  assert.match(apiSource, /from ['"]@\/config\/cruise['"]/, 'data mode should be driven by cruise config')
+  assert.match(apiSource, /from ['"]\.\/mock['"]/, 'demo mode should use existing mock.ts data')
+  assert.doesNotMatch(apiSource, /localData\.json/, 'admin prototype should not be locked to localData.json')
+  assert.match(apiSource, /CRUISE_DATA_MODE_STORAGE_KEY/)
+  assert.match(apiSource, /CRUISE_DATA_MODE_CONFIG/)
+  assert.match(configSource, /VITE_CRUISE_DATA_MODE/)
+  assert.match(configSource, /VITE_CRUISE_MODE_SWITCH_ENABLED/)
+  assert.match(configSource, /defaultMode/)
+  assert.match(configSource, /allowRuntimeSwitch/)
+  assert.match(apiSource, /getCruiseDataMode/)
+  assert.match(apiSource, /setCruiseDataMode/)
+  assert.match(apiSource, /isCruiseDemoMode/)
+  assert.match(apiSource, /isCruiseModeSwitchEnabled/)
+  assert.match(apiSource, /request\.(get|post|put|delete)/, 'backend APIs should still call request.*')
+})
+
+test('admin cruise overview exposes a demo/backend config switch', () => {
+  const source = readSource('src/views/cruise/overview/index.vue')
+
+  assert.match(source, /演示模式/)
+  assert.match(source, /后端模式/)
+  assert.match(source, /el-switch/)
+  assert.match(source, /backendModeEnabled/)
+  assert.match(source, /isCruiseModeSwitchEnabled/)
+  assert.match(source, /setCruiseDataMode/)
+  assert.match(source, /reloadAfterModeChange/)
+})
