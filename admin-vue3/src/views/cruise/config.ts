@@ -145,6 +145,7 @@ export interface CruisePageConfig {
   searchFields: CruiseField[]
   formFields: CruiseField[]
   columns: CruiseColumn[]
+  detailColumns?: CruiseColumn[]
   api: CruiseCrudApi | ((queryParams: Record<string, any>) => CruiseCrudApi)
   defaultQuery?: Record<string, any>
   buildQueryParams?: (queryParams: Record<string, any>) => Record<string, any>
@@ -1196,13 +1197,34 @@ export const cruisePageConfigs: Record<CruisePageKey, CruisePageConfig> = {
       { prop: 'durationDays', label: '天数', width: 80 },
       { prop: 'durationNights', label: '晚数', width: 80 },
       { prop: 'minPrice', label: '起售价', type: 'money', width: 120 },
-      { prop: 'onShelf', label: '上架', type: 'boolean', width: 90 },
       { prop: 'status', label: '状态', type: 'status', statusType: 'common', width: 110 }
+    ],
+    detailColumns: [
+      { prop: 'routeNo', label: '航线编号' },
+      { prop: 'name', label: '航线名称' },
+      { prop: 'shipName', label: '邮轮名称' },
+      { prop: 'departurePortName', label: '出发港名称' },
+      { prop: 'destinationName', label: '目的地' },
+      { prop: 'durationDays', label: '天数' },
+      { prop: 'durationNights', label: '晚数' },
+      { prop: 'minPrice', label: '起售价', type: 'money' },
+      { prop: 'status', label: '状态', type: 'status', statusType: 'common' },
+      { prop: 'onShelf', label: '是否上架', type: 'boolean' },
+      { prop: 'coverImageUrl', label: '封面图', type: 'image' },
+      { prop: 'summary', label: '摘要' },
+      { prop: 'detailContent', label: '行程详情' }
     ],
     normalizeRow: (row) => ({
       ...row,
+      routeNo: row.routeNo || row.code || row.routeCode,
+      name: row.name || row.routeName,
       shipName: row.shipName || row.shipNameSnapshot,
-      departurePortName: row.departurePortName || row.departurePortNameSnapshot
+      departurePortName: row.departurePortName || row.departurePortNameSnapshot || row.departurePort,
+      destinationName: row.destinationName || row.destination,
+      durationDays: row.durationDays || row.days,
+      durationNights: row.durationNights || row.nights,
+      summary: row.summary || row.routeName || row.name,
+      detailContent: row.detailContent || row.summary || row.routeName || row.name || '-'
     }),
     actions: [
       {

@@ -598,7 +598,7 @@
   <el-drawer v-model="detailVisible" :title="`${config.title}详情`" size="560px">
     <el-descriptions :column="1" border>
       <el-descriptions-item
-        v-for="column in config.columns"
+        v-for="column in detailColumns"
         :key="column.prop"
         :label="column.label"
       >
@@ -1177,6 +1177,7 @@ const submitAction = async () => {
 
 const detailVisible = ref(false)
 const detailData = ref<Record<string, any>>({})
+const detailColumns = computed(() => config.detailColumns || config.columns)
 
 const openDetail = async (row: Record<string, any>) => {
   const api = getApi()
