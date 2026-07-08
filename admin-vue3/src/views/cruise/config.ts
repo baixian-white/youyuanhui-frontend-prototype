@@ -1219,7 +1219,8 @@ export const cruisePageConfigs: Record<CruisePageKey, CruisePageConfig> = {
       routeNo: row.routeNo || row.code || row.routeCode,
       name: row.name || row.routeName,
       shipName: row.shipName || row.shipNameSnapshot,
-      departurePortName: row.departurePortName || row.departurePortNameSnapshot || row.departurePort,
+      departurePortName:
+        row.departurePortName || row.departurePortNameSnapshot || row.departurePort,
       destinationName: row.destinationName || row.destination,
       durationDays: row.durationDays || row.days,
       durationNights: row.durationNights || row.nights,
