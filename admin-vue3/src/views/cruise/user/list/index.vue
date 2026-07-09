@@ -68,6 +68,9 @@
           </el-tag>
         </template>
       </el-table-column>
+      <el-table-column label="会员余额" prop="memberBalance" align="right" width="130">
+        <template #default="{ row }"><span class="money">{{ formatMoney(row.memberBalance) }}</span></template>
+      </el-table-column>
       <el-table-column label="代理商编码" prop="boundAgentCode" width="130" />
       <el-table-column label="绑定代理商" prop="boundAgentName" min-width="150" show-overflow-tooltip />
       <el-table-column label="累计订单" prop="orderCount" align="center" width="100" />
@@ -157,6 +160,7 @@ interface CruiseUserRow {
   boundAgentCode: string
   orderCount: number
   totalAmount: number
+  memberBalance: number
   orderRecords: OrderRecord[]
   memberLogs: Array<{ time: string; content: string }>
 }
@@ -188,6 +192,7 @@ const userRows = ref<CruiseUserRow[]>([
     boundAgentCode: 'AGT-A-001',
     orderCount: 4,
     totalAmount: 2589600,
+    memberBalance: 1260000,
     orderRecords: [
       {
         orderNo: 'CO202607060018',
@@ -222,6 +227,7 @@ const userRows = ref<CruiseUserRow[]>([
     boundAgentCode: '-',
     orderCount: 2,
     totalAmount: 1139700,
+    memberBalance: 0,
     orderRecords: [
       {
         orderNo: 'CO202607050079',
@@ -248,6 +254,7 @@ const userRows = ref<CruiseUserRow[]>([
     boundAgentCode: 'AGT-B-002',
     orderCount: 7,
     totalAmount: 6238800,
+    memberBalance: 385000,
     orderRecords: [
       {
         orderNo: 'CO202607030112',

@@ -444,14 +444,7 @@
             v-hasPermi="['cruise:order:confirm']"
             >订单完成</el-button
           >
-          <el-button
-            v-if="canShowOrderTableAction(row, 'log')"
-            link
-            type="primary"
-            @click="openLog(row)"
-            v-hasPermi="['cruise:order:confirm']"
-            >客服备注</el-button
-          >
+
           <el-button
             v-if="canShowOrderTableAction(row, 'cancel')"
             link
@@ -1013,13 +1006,8 @@
         :closable="false"
         class="mb-14px"
       />
-      <el-form-item label="操作备注" prop="remark">
-        <el-input
-          v-model="boardingForm.remark"
-          type="textarea"
-          :rows="3"
-          placeholder="可填写本次状态操作备注"
-        />
+      <el-form-item label="操作提示">
+        <span>订单状态更新为出发登船</span>
       </el-form-item>
     </el-form>
     <template #footer>
@@ -1037,13 +1025,8 @@
         :closable="false"
         class="mb-14px"
       />
-      <el-form-item label="操作备注" prop="remark">
-        <el-input
-          v-model="completeForm.remark"
-          type="textarea"
-          :rows="3"
-          placeholder="可填写本次状态操作备注"
-        />
+      <el-form-item label="操作提示">
+        <span>订单状态更新为订单完成</span>
       </el-form-item>
     </el-form>
     <template #footer>
@@ -1301,7 +1284,7 @@ const orderBusinessModeConfig: Record<OrderPageMode, OrderBusinessModeConfig> = 
     badgeType: 'primary',
     businessScope: '全量检索',
     defaultQuery: { status: undefined, servicePhase: undefined },
-    tableActions: ['detail', 'confirm', 'priceDiff', 'partialRefund', 'change', 'boarding', 'complete', 'log', 'cancel'],
+    tableActions: ['detail', 'confirm', 'priceDiff', 'partialRefund', 'change', 'boarding', 'complete', 'cancel'],
     detailActions: ['confirm', 'priceDiff', 'change', 'boarding', 'complete', 'log', 'cancel']
   },
   detail: {
@@ -2436,13 +2419,8 @@ const addPriceDiffForm = reactive({
 })
 const addPriceDiffRules: FormRules = {
   orderNo: [{ required: true, message: '请输入订单号', trigger: 'blur' }],
-  targetRouteSnapshot: [{ required: true, message: '请输入修改后目标航线', trigger: 'blur' }],
-  targetDepartureDate: [{ required: true, message: '请选择修改后出发日期', trigger: 'change' }],
-  targetCabinSnapshot: [{ required: true, message: '请输入修改后仓型', trigger: 'blur' }],
   priceDiffAmountYuan: [{ required: true, message: '请输入差价金额', trigger: 'blur' }],
-  priceDiffExpireTime: [{ required: true, message: '请选择支付截止时间', trigger: 'change' }],
-  operatorName: [{ required: true, message: '请输入操作人', trigger: 'blur' }],
-  remark: [{ required: true, message: '请输入备注', trigger: 'blur' }]
+  operatorName: [{ required: true, message: '请输入操作人', trigger: 'blur' }]
 }
 const addPriceDiffAmount = computed(() => yuanToCent(addPriceDiffForm.priceDiffAmountYuan) || 0)
 const addPriceDiffModifiedAmount = computed(() =>
