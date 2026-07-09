@@ -65,7 +65,7 @@ test('agent submenu pages bind to their dedicated configs instead of duplicating
   })
 })
 
-test('agent split configs scope actions to their own submenu', () => {
+test('agent list hosts qrcode and commission rule actions', () => {
   const labels = {
     qrcode: '生成二维码',
     rule: '配置佣金规则',
@@ -75,8 +75,11 @@ test('agent split configs scope actions to their own submenu', () => {
   }
 
   const listConfig = getConfigBlock('agentList')
-  assert.doesNotMatch(listConfig, /actions:\s*\[/)
-  Object.values(labels).forEach((label) => assert.doesNotMatch(listConfig, labelPattern(label)))
+  assert.match(listConfig, /operationWidth:\s*420/)
+  ;[labels.qrcode, labels.rule].forEach((label) => assert.match(listConfig, labelPattern(label)))
+  ;[labels.generateCommission, labels.reconciliation, labels.settlement].forEach((label) =>
+    assert.doesNotMatch(listConfig, labelPattern(label))
+  )
 
   const qrcodeConfig = getConfigBlock('agentQrCode')
   assert.match(qrcodeConfig, labelPattern(labels.qrcode))
@@ -126,13 +129,16 @@ test('qrcode action generates one agent-bound code from the selected row', () =>
 })
 
 test('commission rule form uses backend commission type constants', () => {
-  assert.match(configSource, /label:\s*'固定金额（分）'[\s\S]{0,80}value:\s*'FIXED_AMOUNT'/)
-  assert.match(configSource, /label:\s*'比例（万分比）'[\s\S]{0,80}value:\s*'PERCENT'/)
+  assert.match(configSource, /label:\s*'固定金额（元）'[\s\S]{0,80}value:\s*'FIXED_AMOUNT'/)
+  assert.match(configSource, /label:\s*'比例（百分比）'[\s\S]{0,80}value:\s*'PERCENT'/)
+  assert.match(configSource, /prop:\s*'percentCommissionValue'[\s\S]{0,80}label:\s*'比例值\(%\)'/)
+  assert.match(configSource, /prop:\s*'fixedCommissionValue'[\s\S]{0,100}label:\s*'固定值\(元\)'/)
+  assert.doesNotMatch(configSource, /label:\s*'佣金值（固定金额填元，比例填%）'/)
   assert.doesNotMatch(configSource, /value:\s*'FIXED'(?!_AMOUNT)/)
   assert.doesNotMatch(configSource, /value:\s*'RATE'/)
 })
 
-test('agent management is exposed as a parent menu with five requirement-sheet submenus', () => {
+test('agent management is exposed as a parent menu with merged list actions', () => {
   assert.match(routerSource, /path:\s*'agent'[\s\S]{0,220}name:\s*'CruiseAgentManagement'/)
   assert.match(routerSource, /redirect:\s*'\/cruise\/agent\/list'/)
   assert.match(
@@ -142,13 +148,6 @@ test('agent management is exposed as a parent menu with five requirement-sheet s
 
   const expectedSubmenus = [
     ['list', 'CruiseAgentList', '代理商列表', '@/views/cruise/agent/list/index.vue'],
-    ['qrcode', 'CruiseAgentQrCode', '二维码操作', '@/views/cruise/agent/qrcode/index.vue'],
-    [
-      'commission-rule',
-      'CruiseAgentCommissionRule',
-      '佣金规则配置',
-      '@/views/cruise/agent/commission-rule/index.vue'
-    ],
     [
       'reconciliation',
       'CruiseAgentReconciliation',
@@ -164,6 +163,9 @@ test('agent management is exposed as a parent menu with five requirement-sheet s
     assert.match(routerSource, new RegExp(`title:\\s*'${title}'`))
     assert.ok(routerSource.includes(importPath), `${importPath} should be imported by the route`)
   })
+
+  assert.doesNotMatch(routerSource, /path:\s*'qrcode'/)
+  assert.doesNotMatch(routerSource, /path:\s*'commission-rule'/)
 })
 
 test('home shortcut enters the agent list submenu after the split', () => {

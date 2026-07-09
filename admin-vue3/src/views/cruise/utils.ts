@@ -52,30 +52,37 @@ const statusMaps: Record<CruiseStatusType, Record<string, CruiseStatusMeta>> = {
     OFF_SALE: { label: '下架', type: 'info' }
   },
   order: {
-    '10': { label: '待客服确认', type: 'info' },
-    '20': { label: '等待确认', type: 'primary' },
-    '30': { label: '用户申请变更', type: 'warning' },
-    '40': { label: '变更处理中', type: 'warning' },
-    '50': { label: '待补差支付', type: 'danger' },
+    '10': { label: '待客服确认', type: 'warning' },
+    '20': { label: '暂定成功', type: 'primary' },
+    '30': { label: '待客服确认', type: 'warning' },
+    '40': { label: '待客服确认', type: 'warning' },
+    '50': { label: '待补差价', type: 'danger' },
     '60': { label: '已确认', type: 'success' },
-    '70': { label: '出行中', type: 'primary' },
+    '70': { label: '出发登船', type: 'primary' },
     '80': { label: '已完成', type: 'success' },
     '90': { label: '已取消', type: 'info' },
-    '100': { label: '退款中', type: 'warning' },
+    '100': { label: '已退款', type: 'success' },
     '110': { label: '已退款', type: 'success' },
-    TENTATIVE: { label: '待客服确认', type: 'info' },
-    WAITING_CONFIRM: { label: '等待确认', type: 'primary' },
-    CHANGE_REQUESTED: { label: '用户申请变更', type: 'warning' },
-    CHANGE_PENDING: { label: '变更处理中', type: 'warning' },
-    PRICE_ADJUST_PENDING: { label: '待补差支付', type: 'danger' },
-    PRICE_DIFF_PENDING: { label: '待补差支付', type: 'danger' },
+    '120': { label: '差价超时关闭', type: 'danger' },
+    PENDING_PAYMENT: { label: '待支付', type: 'info' },
+    TENTATIVE: { label: '暂定成功', type: 'primary' },
+    TENTATIVE_SUCCESS: { label: '暂定成功', type: 'primary' },
+    WAITING_CONFIRM: { label: '待客服确认', type: 'warning' },
+    WAITING_CUSTOMER_CONFIRM: { label: '待客服确认', type: 'warning' },
+    CHANGE_REQUESTED: { label: '待客服确认', type: 'warning' },
+    CHANGE_PENDING: { label: '待客服确认', type: 'warning' },
+    PRICE_ADJUST_PENDING: { label: '待补差价', type: 'danger' },
+    PRICE_DIFF_PENDING: { label: '待补差价', type: 'danger' },
     CONFIRMED: { label: '已确认', type: 'success' },
-    TRAVELING: { label: '出行中', type: 'primary' },
-    BOARDING: { label: '出行中', type: 'primary' },
+    TRAVELING: { label: '出发登船', type: 'primary' },
+    BOARDING: { label: '出发登船', type: 'primary' },
     COMPLETED: { label: '已完成', type: 'success' },
     CANCELLED: { label: '已取消', type: 'info' },
-    REFUNDING: { label: '退款中', type: 'warning' },
-    REFUNDED: { label: '已退款', type: 'success' }
+    REFUNDING: { label: '已退款', type: 'success' },
+    REFUNDED: { label: '已退款', type: 'success' },
+    PRICE_DIFF_TIMEOUT_CLOSED: { label: '差价超时关闭', type: 'danger' },
+    PRICE_DIFF_CLOSED: { label: '差价超时关闭', type: 'danger' },
+    TIMEOUT_CLOSED: { label: '差价超时关闭', type: 'danger' }
   },
   refund: {
     '10': { label: '已申请', type: 'info' },
@@ -103,10 +110,12 @@ const statusMaps: Record<CruiseStatusType, Record<string, CruiseStatusMeta>> = {
     EXPIRED: { label: '已过期', type: 'info' }
   },
   agent: {
-    '0': { label: '启用', type: 'success' },
-    '1': { label: '停用', type: 'info' },
-    ENABLE: { label: '启用', type: 'success' },
-    DISABLE: { label: '停用', type: 'info' }
+    '0': { label: '启动', type: 'success' },
+    '1': { label: '关闭', type: 'info' },
+    ENABLE: { label: '启动', type: 'success' },
+    ENABLED: { label: '启动', type: 'success' },
+    DISABLE: { label: '关闭', type: 'info' },
+    DISABLED: { label: '关闭', type: 'info' }
   },
   commission: {
     '10': { label: '待对账', type: 'warning' },
@@ -145,17 +154,16 @@ export const commonStatusOptions = [
 ]
 
 export const orderStatusOptions = [
-  { label: '待客服确认', value: 10 },
-  { label: '等待确认', value: 20 },
-  { label: '用户申请变更', value: 30 },
-  { label: '变更处理中', value: 40 },
-  { label: '待补差支付', value: 50 },
-  { label: '已确认', value: 60 },
-  { label: '出行中', value: 70 },
-  { label: '已完成', value: 80 },
-  { label: '已取消', value: 90 },
-  { label: '退款中', value: 100 },
-  { label: '已退款', value: 110 }
+  { label: '待支付', value: 'PENDING_PAYMENT' },
+  { label: '暂定成功', value: 'TENTATIVE' },
+  { label: '待客服确认', value: 'WAITING_CONFIRM' },
+  { label: '待补差价', value: 'PRICE_ADJUST_PENDING' },
+  { label: '已确认', value: 'CONFIRMED' },
+  { label: '出发登船', value: 'BOARDING' },
+  { label: '已完成', value: 'COMPLETED' },
+  { label: '已取消', value: 'CANCELLED' },
+  { label: '已退款', value: 'REFUNDED' },
+  { label: '差价超时关闭', value: 'PRICE_DIFF_TIMEOUT_CLOSED' }
 ]
 
 export const refundStatusOptions = [
@@ -181,7 +189,12 @@ export const yesNoOptions = [
 
 export const filterEmptyParams = (params: Record<string, any>) =>
   Object.entries(params).reduce((result, [key, value]) => {
-    if (value !== undefined && value !== null && value !== '') {
+    if (
+      value !== undefined &&
+      value !== null &&
+      value !== '' &&
+      (!Array.isArray(value) || value.length > 0)
+    ) {
       result[key] = value
     }
     return result

@@ -283,15 +283,15 @@ test('mock schedule cabin products carry route schedule cabin relations for casc
   assert.match(apiSource, /productName:\s*\[\s*schedule\?\.routeName/)
 })
 
-test('commission rule targets a concrete cruise product instead of only a route', () => {
+test('commission rule no longer targets a concrete cruise product', () => {
   const ruleConfig = getConfigBlock('agentCommissionRule')
 
-  assert.match(ruleConfig, /prop:\s*'scheduleCabinId'/)
-  assert.match(ruleConfig, /label:\s*'产品（航线\+航期\+舱型）'/)
-  assert.match(ruleConfig, /optionsApi:\s*loadScheduleCabinProductOptions/)
+  assert.doesNotMatch(ruleConfig, /prop:\s*'scheduleCabinId'/)
+  assert.doesNotMatch(ruleConfig, /label:\s*'产品'/)
+  assert.doesNotMatch(ruleConfig, /optionsApi:\s*loadScheduleCabinProductOptions/)
   assert.doesNotMatch(ruleConfig, /prop:\s*'routeId'/)
-  assert.match(ruleConfig, /label:\s*'固定金额（分）'[\s\S]{0,80}value:\s*'FIXED_AMOUNT'/)
-  assert.match(ruleConfig, /label:\s*'比例（万分比）'[\s\S]{0,80}value:\s*'PERCENT'/)
+  assert.match(ruleConfig, /label:\s*'固定金额（元）'[\s\S]{0,80}value:\s*'FIXED_AMOUNT'/)
+  assert.match(ruleConfig, /label:\s*'比例（百分比）'[\s\S]{0,80}value:\s*'PERCENT'/)
 })
 
 test('product shortcuts point to product management pages', () => {

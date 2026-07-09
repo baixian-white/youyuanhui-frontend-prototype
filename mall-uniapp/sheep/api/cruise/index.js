@@ -12,6 +12,7 @@ import {
   filterMockRoutes,
   getMockCabin,
   getMockOrder,
+  getMockMessage,
   getMockPassenger,
   getMockRoute,
   getMockSchedule,
@@ -105,6 +106,7 @@ const mockPassengers = cruiseMockData.passengers;
 const mockProfile = cruiseMockData.profile;
 const mockHome = cruiseMockData.home;
 const mockCustomerServices = cruiseMockData.customerServices;
+const mockMessages = cruiseMockData.messages || [];
 const mockActivityPages = mockHome.activityPages ||
   mockHome.activities || [
     {
@@ -152,6 +154,7 @@ const getRoute = getMockRoute;
 const getCabin = getMockCabin;
 const getSchedule = getMockSchedule;
 const getOrder = getMockOrder;
+const getMessage = getMockMessage;
 const getActivityPage = (id) =>
   mockActivityPages.find((item) => String(item.id) === String(id)) || {
     id,
@@ -181,6 +184,7 @@ const DemoCruiseApi = {
     orders: mockOrders,
     memberPlans: mockMemberPlans,
     passengers: mockPassengers,
+    messages: mockMessages,
   },
   isMockEnabled: () => true,
   isMockAllowed: () => true,
@@ -332,6 +336,27 @@ const DemoCruiseApi = {
     await withUserId({ id });
     return mockResult(getOrder(id));
   },
+  getMessagePage: async (params = {}) => {
+    await withUserId(params);
+    const list = [...mockMessages]
+      .filter((message) => {
+        if (params.type && message.type !== params.type) return false;
+        if (params.status && message.status !== params.status) return false;
+        return true;
+      })
+      .sort((a, b) => String(b.createTime || '').localeCompare(String(a.createTime || '')));
+    return mockResult(paginate(list, params));
+  },
+  getMessage: async (id) => {
+    await withUserId({ id });
+    return mockResult(getMessage(id));
+  },
+  markMessageRead: async (id) => {
+    await withUserId({ id });
+    const message = mockMessages.find((item) => Number(item.id) === Number(id));
+    if (message) message.status = 'READ';
+    return mockResult(true);
+  },
   applyRefund: async (data = {}) => {
     await withUserId(data);
     const order = getOrder(data.orderId);
@@ -447,6 +472,12 @@ const BackendCruiseApi = {
   getOrderPage: (params = {}) =>
     backendRequest({ url: '/cruise/order/page', method: 'GET', params }),
   getOrder: (id) => backendRequest({ url: '/cruise/order/get', method: 'GET', params: { id } }),
+  getMessagePage: (params = {}) =>
+    backendRequest({ url: '/cruise/message/page', method: 'GET', params }),
+  getMessage: (id) =>
+    backendRequest({ url: '/cruise/message/get', method: 'GET', params: { id } }),
+  markMessageRead: (id) =>
+    backendRequest({ url: '/cruise/message/read', method: 'POST', data: { id } }),
   applyRefund: (data = {}) => backendRequest({ url: '/cruise/refund/apply', method: 'POST', data }),
   submitChangeRequest: (data = {}) =>
     backendRequest({ url: '/cruise/order/change-request', method: 'POST', data }),
@@ -494,6 +525,9 @@ const CruiseApi = {
   submitBooking: (...args) => callActiveApi('submitBooking', ...args),
   getOrderPage: (...args) => callActiveApi('getOrderPage', ...args),
   getOrder: (...args) => callActiveApi('getOrder', ...args),
+  getMessagePage: (...args) => callActiveApi('getMessagePage', ...args),
+  getMessage: (...args) => callActiveApi('getMessage', ...args),
+  markMessageRead: (...args) => callActiveApi('markMessageRead', ...args),
   applyRefund: (...args) => callActiveApi('applyRefund', ...args),
   submitChangeRequest: (...args) => callActiveApi('submitChangeRequest', ...args),
   getMemberPlans: (...args) => callActiveApi('getMemberPlans', ...args),

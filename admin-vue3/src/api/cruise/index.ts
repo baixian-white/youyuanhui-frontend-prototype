@@ -11,6 +11,7 @@ import {
   agentRows,
   cabinRows,
   cloneRows,
+  formatMoney,
   homeConfigRows,
   inventoryLogRows,
   memberPlanRows,
@@ -108,6 +109,123 @@ const scheduleByCodeMap = new Map(
     }
   ])
 )
+const paidOrderStatuses = new Set([
+  'TENTATIVE',
+  'WAITING_CONFIRM',
+  'PRICE_ADJUST_PENDING',
+  'CONFIRMED',
+  'BOARDING',
+  'COMPLETED'
+])
+
+const refundStatusValueMap: Record<string, string | number> = {
+  REFUND_APPLIED: 10,
+  REFUND_APPROVED: 20,
+  REFUND_REJECTED: 30,
+  REFUND_EXECUTING: 40,
+  REFUND_EXECUTED: 50,
+  REFUND_FAILED: 60
+}
+
+const nowText = () => {
+  const date = new Date()
+  const pad = (value: number) => String(value).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(
+    date.getHours()
+  )}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
+}
+
+const withOrderOperationTime = (patch: Row) => {
+  const time = nowText()
+  return { updateTime: time, lastOperationTime: time, ...patch }
+}
+
+const commissionTypeTextMap: Record<string, string> = {
+  PERCENT: '比例',
+  FIXED_AMOUNT: '固定佣金'
+}
+
+const normalizeCommissionType = (value: any) => {
+  const text = String(value || '').trim()
+  if (text === '比例' || text === '百分比' || text.includes('比例')) return 'PERCENT'
+  if (text === '固定佣金' || text === '固定金额' || text.includes('固定')) return 'FIXED_AMOUNT'
+  return text
+}
+
+const getCommissionRule = (agent?: Row) =>
+  agent?.commissionRule && typeof agent.commissionRule === 'object' ? agent.commissionRule : {}
+
+const getAgentCode = (agent?: Row, agentId?: number | string) =>
+  agent?.code || agent?.agentCode || (agentId ? `AGT-${String(agentId).padStart(3, '0')}` : '-')
+
+const getCommissionRuleValue = (agent: Row | undefined, type: string) => {
+  const rule = getCommissionRule(agent)
+  if (rule.commissionValue !== undefined && rule.commissionValue !== null && rule.commissionValue !== '') {
+    return rule.commissionValue
+  }
+  if (type === 'PERCENT') return agent?.commissionRate ?? agent?.commissionValue
+  return agent?.commissionValue
+}
+
+const formatCommissionRuleValue = (type: string, value: any) => {
+  if (value === undefined || value === null || value === '') return '-'
+  if (type === 'PERCENT') {
+    const text = String(value).trim()
+    return text.endsWith('%') ? text : `${text}%`
+  }
+  if (type === 'FIXED_AMOUNT') return formatMoney(Number(value))
+  return String(value)
+}
+
+const buildCommissionRecord = (order: Row, agent?: Row, index = 0, patch: Row = {}) => {
+  const orderStatus = String(order.status || '')
+  const orderCompleteTime =
+    order.completeTime ||
+    order.completedTime ||
+    (orderStatus === 'COMPLETED' ? order.updateTime || order.lastOperationTime : '')
+  const agentId = order.agentId ?? agent?.id
+  const agentCode = getAgentCode(agent, agentId)
+  const agentName = order.agentName || agent?.agentName || agent?.name || '-'
+  const type = normalizeCommissionType(
+    getCommissionRule(agent).commissionType || agent?.commissionType || agent?.commissionMode
+  )
+  const typeLabel = commissionTypeTextMap[type] || '-'
+  const ruleValue = getCommissionRuleValue(agent, type)
+  const ruleValueLabel = formatCommissionRuleValue(type, ruleValue)
+  const commissionRuleLabel = typeLabel === '-' ? '-' : `${typeLabel} / ${ruleValueLabel}`
+  const orderAmount = Number(order.totalAmount || order.paidAmount || 0)
+  const commissionAmount =
+    type === 'FIXED_AMOUNT'
+      ? Number(ruleValue || 0)
+      : Math.round((orderAmount * Number(ruleValue || 0)) / 100)
+
+  return {
+    id: 9000 + index + 1,
+    recordNo: `CM${String(order.id ?? index + 1).padStart(8, '0')}`,
+    orderId: order.id,
+    orderNo: order.orderNo,
+    orderCreateTime: order.createTime,
+    orderCompleteTime,
+    userId: order.userId,
+    userName: order.userName,
+    agentId,
+    agentCode,
+    agentCodeSnapshot: agentCode,
+    agentName,
+    agentNameSnapshot: agentName,
+    commissionType: type,
+    commissionValue: ruleValue,
+    commissionRuleTypeLabel: typeLabel,
+    commissionRuleValueLabel: ruleValueLabel,
+    commissionRuleLabel,
+    commissionRule: commissionRuleLabel,
+    orderAmount,
+    commissionAmount,
+    status: 10,
+    generatedTime: order.updateTime || order.createTime || nowText(),
+    ...patch
+  }
+}
 
 const buildMockStore = (): Store => ({
   ships: uniqueRows(routeRows, 'shipName', 'shipName'),
@@ -154,6 +272,8 @@ const buildMockStore = (): Store => ({
       routeCode: schedule?.routeCode,
       routeName: schedule?.routeName,
       routeNameSnapshot: schedule?.routeName,
+      shipName: schedule?.shipName,
+      shipNameSnapshot: schedule?.shipName,
       scheduleId,
       scheduleNo: row.scheduleCode,
       departureDate: schedule?.departureDate,
@@ -182,7 +302,8 @@ const buildMockStore = (): Store => ({
       remainingSeats: row.availableInventory,
       lockedSeats: row.lockedInventory,
       soldSeats: Math.max(0, Number(row.totalInventory || 0) - Number(row.availableInventory || 0)),
-      onShelf: row.status === 'ON_SALE' || row.status === 'LOW_STOCK'
+      onShelf: row.status === 'ON_SALE' || row.status === 'LOW_STOCK',
+      publishStatus: row.status === 'ON_SALE' || row.status === 'LOW_STOCK' ? 'PUBLISHED' : 'UNPUBLISHED'
     }
   }),
   inventoryLogs: cloneRows(inventoryLogRows).map((row) => ({
@@ -200,27 +321,45 @@ const buildMockStore = (): Store => ({
   navigationTargets: cloneRows(homeConfigRows),
   activityPages: cloneRows(homeConfigRows),
   hotRoutes: cloneRows(homeConfigRows),
-  orders: cloneRows(orderRows).map((row) => ({
+  orders: cloneRows(orderRows).map((row) => {
+    const schedule = scheduleByCodeMap.get(row.scheduleCode)
+    return {
+      ...row,
+      orderType: row.orderType ?? 'CRUISE_ORDER',
+      userId: row.userId ?? 9001,
+      routeId: row.routeId ?? routeIdMap.get(row.routeName),
+      scheduleId: row.scheduleId ?? schedule?.id,
+      routeNameSnapshot: row.routeNameSnapshot || row.routeName,
+      shipNameSnapshot: row.shipNameSnapshot || schedule?.shipName,
+      departureDate: row.departureDate || schedule?.departureDate,
+      returnDate: row.returnDate || schedule?.returnDate,
+      cabinNameSnapshot: row.cabinNameSnapshot || row.cabinTypeName,
+      cabinTypeNameSnapshot: row.cabinTypeNameSnapshot || row.cabinTypeName,
+      memberDiscountAmount: row.memberDiscountAmount ?? 0,
+      paidAmount:
+        row.paidAmount ?? (paidOrderStatuses.has(String(row.status)) ? row.totalAmount : 0),
+      refundAmount: row.refundAmount ?? (row.status === 'REFUNDED' ? row.totalAmount : 0),
+      priceAdjustPaidAmount: row.priceAdjustPaidAmount ?? 0
+    }
+  }),
+  refunds: cloneRows(refundRows).map((row) => ({
     ...row,
-    userId: 9001,
-    routeNameSnapshot: row.routeName,
-    cabinTypeNameSnapshot: row.cabinTypeName,
-    paidAmount: row.status === 'CONFIRMED' ? row.totalAmount : 0,
-    refundAmount: 0
+    status: refundStatusValueMap[String(row.status)] ?? row.status,
+    amount: row.refundAmount
   })),
-  refunds: cloneRows(refundRows).map((row) => ({ ...row, amount: row.refundAmount })),
   memberPlans: cloneRows(memberPlanRows),
   memberOrders: [],
   memberRights: [],
   agents: cloneRows(agentRows),
-  commissions: cloneRows(agentRows).map((row) => ({
-    ...row,
-    agentId: row.id,
-    commissionAmount: row.amount,
-    orderAmount: Math.round(
-      (Number(row.amount || 0) / Math.max(Number(row.commissionRate || 1), 1)) * 100
-    )
-  })),
+  commissions: cloneRows(orderRows)
+    .filter((row) => Number(row.agentId || 0) > 0)
+    .map((order, index) =>
+      buildCommissionRecord(
+        order,
+        agentRows.find((agent) => Number(agent.id) === Number(order.agentId)),
+        index
+      )
+    ),
   reconciliations: [],
   settlements: [],
   customerServiceConfigs: [
@@ -262,6 +401,16 @@ const matchesValue = (rowValue: any, queryValue: any) => {
   return String(rowValue) === String(queryValue)
 }
 
+const matchesDateRange = (rowValue: any, queryValue: any) => {
+  if (!Array.isArray(queryValue) || queryValue.length !== 2) return matchesValue(rowValue, queryValue)
+  if (!rowValue) return false
+  const value = String(rowValue)
+  const start = String(queryValue[0] || '')
+  const rawEnd = String(queryValue[1] || '')
+  const end = rawEnd.length === 10 ? `${rawEnd} 23:59:59` : rawEnd
+  return (!start || value >= start) && (!end || value <= end)
+}
+
 const matchesParams = (row: Row, params: Row = {}) =>
   Object.entries(params).every(([key, value]) => {
     if (pageKeys.has(key) || value === undefined || value === null || value === '') return true
@@ -272,7 +421,10 @@ const matchesParams = (row: Row, params: Row = {}) =>
         .toLowerCase()
         .includes(String(value).trim().toLowerCase())
     }
-    if (Object.prototype.hasOwnProperty.call(row, key)) return matchesValue(row[key], value)
+    if (Object.prototype.hasOwnProperty.call(row, key)) {
+      if (/(Time|Date)$/.test(key)) return matchesDateRange(row[key], value)
+      return matchesValue(row[key], value)
+    }
     return true
   })
 
@@ -382,14 +534,14 @@ const modeCrudApi = (key: string, url: string) => {
 const updateOrder = (data: Row, patch: Row) => {
   const id = getPayloadId(data)
   const row = id ? findRow('orders', id) : undefined
-  if (row) Object.assign(row, patch)
+  if (row) Object.assign(row, withOrderOperationTime(patch))
   return ok(row || patch)
 }
 
 const updateRefund = (data: Row, patch: Row) => {
   const id = data.refundOrderId ?? data.id
   const row = id ? findRow('refunds', id) : undefined
-  if (row) Object.assign(row, patch)
+  if (row) Object.assign(row, withOrderOperationTime(patch))
   return ok(row || patch)
 }
 
@@ -596,20 +748,51 @@ export const CruiseOrderApi = {
     ),
   serviceConfirm: (data: any) =>
     choose(
-      () =>
-        updateOrder(data, {
-          status:
-            data.hasPriceDiff || data.confirmType === 'PRICE_DIFF'
-              ? 'PRICE_ADJUST_PENDING'
-              : 'CONFIRMED',
-          priceAdjustAmount: data.priceDiffAmount ?? data.priceDiffAmountYuan ?? 0,
+      () => {
+        const hasPriceDiff = data.hasPriceDiff || data.confirmType === 'PRICE_DIFF'
+        const priceDiffAmount = Number(data.priceDiffAmount ?? data.priceDiffAmountYuan ?? 0)
+        const id = getPayloadId(data)
+        const order = id ? findRow('orders', id) : undefined
+        const patch: Row = {
+          status: hasPriceDiff ? 'PRICE_ADJUST_PENDING' : 'CONFIRMED',
+          priceAdjustAmount: priceDiffAmount,
+          serviceConfirmTime: nowText(),
+          serviceRemark: data.result || data.remark,
           serviceNote: data.result || data.remark
-        }),
+        }
+        if (hasPriceDiff && order) {
+          const createdAt = nowText()
+          const modifiedAmount =
+            data.modifiedAmount ?? Number(order.totalAmount || 0) + Number(priceDiffAmount || 0)
+          patch.priceAdjustPaidAmount = 0
+          patch.priceAdjustOrders = [
+            ...(Array.isArray(order.priceAdjustOrders) ? order.priceAdjustOrders : []),
+            {
+              id: Date.now(),
+              adjustNo: data.priceDiffOrderNo || `PD${Date.now()}`,
+              createTime: createdAt,
+              originalRouteName: data.originalRouteSnapshot || order.routeNameSnapshot,
+              targetRouteName: data.targetRouteSnapshot || order.routeNameSnapshot,
+              originalDepartureDate: data.originalDepartureDate || order.departureDate,
+              targetDepartureDate: data.targetDepartureDate || order.departureDate,
+              originalCabinName: data.originalCabinSnapshot || order.cabinNameSnapshot,
+              targetCabinName: data.targetCabinSnapshot || order.cabinNameSnapshot,
+              originalAmount: data.originalAmount ?? order.totalAmount,
+              modifiedAmount,
+              amount: priceDiffAmount,
+              remark: data.remark || data.result,
+              status: 10,
+              expireTime: data.priceDiffExpireTime
+            }
+          ]
+        }
+        return updateOrder(data, patch)
+      },
       () => request.post({ url: '/cruise/order/service-confirm', data })
     ),
   createCommunicationLog: (data: any) =>
     choose(
-      () => updateOrder(data, { lastCommunicationLog: data }),
+      () => updateOrder(data, { lastCommunicationLog: data, serviceRemark: data.content || data.remark }),
       () => request.post({ url: '/cruise/order/communication-log/create', data })
     ),
   handleChange: (data: any) =>
@@ -619,18 +802,36 @@ export const CruiseOrderApi = {
     ),
   closePriceDiff: (data: any) =>
     choose(
-      () => updateOrder(data, { status: 'CONFIRMED', priceAdjustAmount: 0 }),
+      () => updateOrder(data, { status: 'PRICE_DIFF_TIMEOUT_CLOSED', priceAdjustAmount: 0 }),
       () => request.post({ url: '/cruise/order/close-price-diff', data })
+    ),
+  pushPriceDiffToClient: (data: any) =>
+    choose(
+      () => updateOrder(data, { priceDiffPushTime: nowText(), serviceRemark: data.remark || '差价信息已推送至客户端' }),
+      () => request.post({ url: '/cruise/order/push-price-diff', data })
     ),
   manualDowngrade: (data: any) =>
     choose(
-      () => updateOrder(data, { manualDowngrade: data }),
+      () => updateOrder(data, { status: 'CONFIRMED', manualDowngrade: data }),
       () => request.post({ url: '/cruise/order/manual-downgrade', data })
     ),
   publishBoardingNotice: (data: any) =>
     choose(
-      () => updateOrder(data, { status: 'TRAVELING', boardingInfo: data }),
+      () => updateOrder(data, { status: 'BOARDING', serviceRemark: data.remark || '订单状态更新为出发登船' }),
       () => request.post({ url: '/cruise/order/publish-boarding-notice', data })
+    ),
+  complete: (data: any) =>
+    choose(
+      () => {
+        const completeTime = nowText()
+        return updateOrder(data, {
+          status: 'COMPLETED',
+          completeTime,
+          completedTime: completeTime,
+          serviceRemark: data.remark || '订单状态更新为订单完成'
+        })
+      },
+      () => request.post({ url: '/cruise/order/complete', data })
     ),
   cancel: (data: any) =>
     choose(
@@ -640,6 +841,54 @@ export const CruiseOrderApi = {
 }
 
 export const CruiseRefundApi = {
+  create: (data: any) =>
+    choose(
+      () => {
+        const refundAmount = Number(data.refundAmount ?? data.amount ?? 0)
+        const order = data.orderId ? findRow('orders', data.orderId) : undefined
+        if (order) {
+          const targetOrderAmount = Number(data.targetOrderAmount ?? data.modifiedAmount ?? order.totalAmount)
+          updateOrder(
+            { id: order.id },
+            {
+              refundAmount: Number(order.refundAmount || 0) + refundAmount,
+              totalAmount: targetOrderAmount || order.totalAmount,
+              priceAdjustPaidAmount: data.targetPayableAmount ?? order.priceAdjustPaidAmount,
+              routeId: data.targetRouteId ?? order.routeId,
+              scheduleId: data.targetScheduleId ?? order.scheduleId,
+              scheduleCabinId: data.targetScheduleCabinId ?? order.scheduleCabinId,
+              productUniqueId: data.targetProductUniqueId || order.productUniqueId,
+              productNameSnapshot: data.targetProductName || order.productNameSnapshot,
+              routeNo: data.targetRouteNo || order.routeNo,
+              routeNameSnapshot: data.targetRouteSnapshot || order.routeNameSnapshot,
+              shipNameSnapshot: data.targetShipNameSnapshot || order.shipNameSnapshot,
+              departurePortNameSnapshot:
+                data.targetDeparturePortNameSnapshot || order.departurePortNameSnapshot,
+              destinationNameSnapshot:
+                data.targetDestinationNameSnapshot || order.destinationNameSnapshot,
+              scheduleNo: data.targetScheduleNo || order.scheduleNo,
+              departureDate: data.targetDepartureDate || order.departureDate,
+              returnDate: data.targetReturnDate || order.returnDate,
+              bookingDeadline: data.targetBookingDeadline || order.bookingDeadline,
+              serviceConfirmDaysBefore:
+                data.targetServiceConfirmDaysBefore ?? order.serviceConfirmDaysBefore,
+              cabinNo: data.targetCabinNo || order.cabinNo,
+              cabinNameSnapshot: data.targetCabinSnapshot || order.cabinNameSnapshot,
+              cabinTypeNameSnapshot: data.targetCabinSnapshot || order.cabinTypeNameSnapshot,
+              serviceRemark: data.reason || order.serviceRemark
+            }
+          )
+        }
+        return createOne('refunds', {
+          ...data,
+          refundNo: data.refundNo || `RF${Date.now()}`,
+          amount: refundAmount,
+          status: data.status ?? 10,
+          applyTime: data.applyTime || nowText()
+        })
+      },
+      () => request.post({ url: '/cruise/refund/create', data })
+    ),
   getPage: (params: CruisePageReqVO) =>
     choose(
       () => pageRows('refunds', params),
@@ -653,12 +902,17 @@ export const CruiseRefundApi = {
   approve: (data: any) =>
     choose(
       () =>
-        updateRefund(data, { status: data.approved === false ? 'CANCELLED' : 'REFUND_APPROVED' }),
+        updateRefund(data, {
+          status: data.approved === false ? 30 : 20,
+          approveTime: nowText(),
+          approvedAmount: data.approvedAmount,
+          rejectReason: data.rejectReason
+        }),
       () => request.post({ url: '/cruise/refund/approve', data })
     ),
   execute: (data: any) =>
     choose(
-      () => updateRefund(data, { status: 'REFUND_EXECUTED', requestNo: data.requestNo }),
+      () => updateRefund(data, { status: 50, requestNo: data.requestNo, executeTime: nowText() }),
       () => request.post({ url: '/cruise/refund/execute', data })
     )
 }
@@ -736,13 +990,18 @@ export const CruiseAgentApi = {
     ),
   generateCommission: (orderId: number) =>
     choose(
-      () =>
-        createOne('commissions', {
-          orderId,
-          recordNo: `CM${Date.now()}`,
-          commissionAmount: 0,
-          status: 'PENDING'
-        }),
+      () => {
+        const order = findRow('orders', orderId) || { id: orderId, orderId }
+        const agent = order.agentId ? findRow('agents', order.agentId) : undefined
+        return createOne(
+          'commissions',
+          buildCommissionRecord(order, agent, getRows('commissions').length, {
+            recordNo: `CM${Date.now()}`,
+            generatedTime: nowText(),
+            status: 10
+          })
+        )
+      },
       () => request.post({ url: '/cruise/agent/generate-commission', data: { orderId } })
     ),
   getCommissionPage: (params: CruisePageReqVO) =>
@@ -752,7 +1011,51 @@ export const CruiseAgentApi = {
     ),
   createReconciliation: (data: any) =>
     choose(
-      () => createOne('reconciliations', data),
+      () => {
+        const selectedIds = new Set(
+          (data.commissionRecordIds || data.recordIds || [])
+            .filter((id: any) => id !== undefined && id !== null && id !== '')
+            .map((id: any) => String(id))
+        )
+        const selectedRows = getRows('commissions').filter((row) =>
+          selectedIds.size
+            ? selectedIds.has(String(row.id))
+            : data.agentId
+              ? String(row.agentId) === String(data.agentId)
+              : false
+        )
+        const rows = getRows('reconciliations')
+        const id = data.id ?? nextId(rows)
+        const reconciliationNo = data.reconciliationNo || `RC${Date.now()}`
+        const uniqueText = (key: string) => [
+          ...new Set(selectedRows.map((row) => row[key]).filter(Boolean).map(String))
+        ]
+        const row = {
+          ...data,
+          id,
+          reconciliationNo,
+          commissionRecordIds: selectedRows.map((item) => item.id),
+          recordNos: selectedRows.map((item) => item.recordNo).filter(Boolean),
+          agentIds: [...new Set(selectedRows.map((item) => item.agentId).filter(Boolean))],
+          agentCodes: uniqueText('agentCode'),
+          agentNames: uniqueText('agentName'),
+          commissionCount: selectedRows.length,
+          orderAmount: selectedRows.reduce((sum, item) => sum + Number(item.orderAmount || 0), 0),
+          commissionAmount: selectedRows.reduce(
+            (sum, item) => sum + Number(item.commissionAmount || 0),
+            0
+          ),
+          status: data.status ?? 10,
+          createTime: data.createTime || nowText()
+        }
+        rows.unshift(row)
+        selectedRows.forEach((item) => {
+          item.status = 20
+          item.reconciliationId = id
+          item.reconciliationNo = reconciliationNo
+        })
+        return ok(id)
+      },
       () => request.post({ url: '/cruise/agent/reconciliation/create', data })
     ),
   getReconciliation: (id: number) =>

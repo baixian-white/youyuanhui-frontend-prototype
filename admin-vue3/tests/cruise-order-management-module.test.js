@@ -6,10 +6,8 @@ const test = require('node:test')
 const requiredOrderSubpageRoutes = [
   { path: 'list', name: 'CruiseOrderList' },
   { path: 'detail/:id?', name: 'CruiseOrderDetail' },
-  { path: 'status', name: 'CruiseOrderStatusOperation' },
   { path: 'price-diff', name: 'CruiseOrderPriceDiff' },
-  { path: 'refund/audit', name: 'CruiseRefundAudit' },
-  { path: 'refund/execute', name: 'CruiseRefundExecute' }
+  { path: 'refund/audit', name: 'CruiseRefundAudit' }
 ]
 
 const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -28,7 +26,7 @@ const routerSource = fs.readFileSync(
   'utf8'
 )
 
-test('admin order management exposes the six required subpage entries', () => {
+test('admin order management exposes the planned subpage entries', () => {
   assert.match(
     routerSource,
     /path:\s*'order'[\s\S]*name:\s*'CruiseOrderManagement'[\s\S]*redirect:\s*'\/cruise\/order\/list'/
@@ -37,79 +35,75 @@ test('admin order management exposes the six required subpage entries', () => {
   for (const route of requiredOrderSubpageRoutes) {
     assert.match(
       routerSource,
-      new RegExp(
-        `path:\\s*'${escapeRegExp(route.path)}'[\\s\\S]*name:\\s*'${route.name}'`
-      )
+      new RegExp(`path:\\s*'${escapeRegExp(route.path)}'[\\s\\S]*name:\\s*'${route.name}'`)
     )
   }
+
+  assert.doesNotMatch(routerSource, /CruiseOrderStatusOperation|path:\s*'status'/)
+  assert.doesNotMatch(routerSource, /CruiseRefundExecute|path:\s*'refund\/execute'/)
 })
 
-test('order and refund pages switch behavior by subpage route mode', () => {
+test('order and refund pages switch behavior by current business route mode', () => {
   assert.match(orderPageSource, /orderPageMode/)
-  assert.match(orderPageSource, /isOrderStatusPage/)
   assert.match(orderPageSource, /isOrderPriceDiffPage/)
   assert.match(orderPageSource, /servicePhase:\s*'PRICE_DIFF'/)
+  assert.match(orderPageSource, /canShowOrderTableAction/)
+  assert.match(orderPageSource, /canShowOrderDetailAction/)
 
   assert.match(refundPageSource, /refundPageMode/)
-  assert.match(refundPageSource, /isRefundExecutePage/)
   assert.match(refundPageSource, /defaultRefundStatus/)
   assert.match(refundPageSource, /currentRefundBusiness\.value\.defaultStatus/)
 })
 
-test('order subpages centralize business responsibilities instead of repeating every action', () => {
+test('order workbench centralizes status operations on the order list', () => {
   assert.match(orderPageSource, /orderBusinessModeConfig/)
-  assert.match(orderPageSource, /visibleWorkflowSteps/)
-  assert.match(orderPageSource, /hasOrderTableAction\('confirm'\)/)
-  assert.match(orderPageSource, /hasOrderTableAction\('priceDiff'\)/)
-  assert.match(orderPageSource, /hasOrderTableAction\('noDiff'\)/)
-  assert.match(orderPageSource, /hasOrderTableAction\('boarding'\)/)
+  assert.match(orderPageSource, /cruiseOrderActionVisibleMap/)
+  assert.match(orderPageSource, /memberOrderActionVisibleMap/)
+  assert.match(orderPageSource, /statusShortcutOptions/)
   assert.match(orderPageSource, /orderOperationColumnWidth/)
 
   assert.match(
     orderPageSource,
-    /list:[\s\S]*businessScope:\s*'全量检索'[\s\S]*tableActions:\s*\['detail'\]/
-  )
-  assert.match(
-    orderPageSource,
-    /statusOperation:[\s\S]*businessScope:\s*'状态流转'[\s\S]*tableActions:\s*\[[^\]]*'confirm'[^\]]*'change'[^\]]*'boarding'[^\]]*'cancel'[^\]]*\]/
+    /list:[\s\S]*businessScope:\s*'全量检索'[\s\S]*tableActions:\s*\[[^\]]*'confirm'[^\]]*'priceDiff'[^\]]*'change'[^\]]*'noDiff'[^\]]*'boarding'[^\]]*'cancel'[^\]]*\]/
   )
   assert.match(
     orderPageSource,
     /priceDiff:[\s\S]*businessScope:\s*'差价处理'[\s\S]*tableActions:\s*\[[^\]]*'priceDiff'[^\]]*'noDiff'[^\]]*\]/
   )
+  assert.match(
+    orderPageSource,
+    /memberOrderActionVisibleMap:[\s\S]*COMPLETED:\s*\[[^\]]*'detail'[^\]]*'log'[^\]]*\]/
+  )
 })
 
-test('refund audit and execution pages expose only their own business actions', () => {
+test('refund audit page also exposes execution for approved refunds', () => {
   assert.match(refundPageSource, /refundBusinessModeConfig/)
   assert.match(refundPageSource, /showRefundAuditActions/)
   assert.match(refundPageSource, /showRefundExecuteActions/)
   assert.match(refundPageSource, /refundOperationColumnWidth/)
   assert.match(
     refundPageSource,
-    /audit:[\s\S]*businessScope:\s*'审核退款申请'[\s\S]*actions:\s*\[[^\]]*'approve'[^\]]*'reject'[^\]]*\]/
-  )
-  assert.match(
-    refundPageSource,
-    /execute:[\s\S]*businessScope:\s*'执行已审退款'[\s\S]*actions:\s*\[[^\]]*'execute'[^\]]*\]/
+    /audit:[\s\S]*businessScope:\s*'审核退款申请'[\s\S]*actions:\s*\[[^\]]*'approve'[^\]]*'reject'[^\]]*'execute'[^\]]*\]/
   )
 })
 
-test('admin order entry is presented as order list management with required filters', () => {
+test('admin order entry is presented as an order workbench with required filters', () => {
   assert.match(routerSource, /path:\s*'order\/confirm'[\s\S]*title:\s*'订单列表'/)
   assert.match(orderPageSource, /pageTitle/)
-  assert.match(orderPageSource, /'订单管理'/)
-  assert.match(orderPageSource, /'出行确认列表'/)
+  assert.match(orderPageSource, /'订单工作台'/)
   assert.match(orderPageSource, /查看全部订单/)
 
-  for (const copy of ['订单类型', '状态', '下单时间', '代理商', '航线']) {
+  for (const copy of ['订单类型', '订单状态', '下单时间', '操作时间', '代理商', '航线']) {
     assert.match(orderPageSource, new RegExp(copy))
   }
 })
 
-test('admin order detail groups complete order data and exposes status operations from detail', () => {
+test('admin order detail groups complete order data and exposes list actions from detail', () => {
   for (const copy of [
     '订单详情',
-    '订单信息',
+    '基础信息',
+    '订单内容',
+    '金额信息',
     '支付记录',
     '差价记录',
     '登船人',
@@ -118,8 +112,8 @@ test('admin order detail groups complete order data and exposes status operation
     '确认订单',
     '发起改期',
     '录入差价',
-    '取消订单',
-    '操作自动记录'
+    '不补差价处理',
+    '取消订单'
   ]) {
     assert.match(orderPageSource, new RegExp(copy))
   }

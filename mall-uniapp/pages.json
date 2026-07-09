@@ -107,6 +107,30 @@
       }
     },
     {
+      "path": "pages/cruise/messages",
+      "style": {
+        "navigationBarTitleText": "我的信息",
+        "enablePullDownRefresh": true
+      },
+      "meta": {
+        "auth": false,
+        "sync": true,
+        "title": "我的信息",
+        "group": "邮轮"
+      }
+    },
+    {
+      "path": "pages/cruise/price-diff-pay",
+      "style": {
+        "navigationBarTitleText": "差价支付"
+      },
+      "meta": {
+        "auth": false,
+        "title": "差价支付",
+        "group": "邮轮"
+      }
+    },
+    {
       "path": "pages/cruise/order-detail",
       "style": {
         "navigationBarTitleText": "订单详情"

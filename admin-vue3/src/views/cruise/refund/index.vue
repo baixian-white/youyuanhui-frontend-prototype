@@ -171,10 +171,9 @@
             驳回
           </el-button>
           <el-button
-            v-if="showRefundExecuteActions"
+            v-if="showRefundExecuteActions && Number(row.status) === 20"
             link
             type="warning"
-            :disabled="Number(row.status) !== 20"
             @click="openExecute(row)"
             v-hasPermi="['cruise:refund:execute']"
           >
@@ -258,10 +257,9 @@
           驳回
         </el-button>
         <el-button
-          v-if="showRefundExecuteActions"
+          v-if="showRefundExecuteActions && Number(currentRefund?.status) === 20"
           type="warning"
           plain
-          :disabled="Number(currentRefund?.status) !== 20"
           @click="openExecute(currentRefund)"
           v-hasPermi="['cruise:refund:execute']"
         >
@@ -370,7 +368,7 @@ type Row = Record<string, any>
 
 const message = useMessage()
 const route = useRoute()
-type RefundPageMode = 'audit' | 'execute'
+type RefundPageMode = 'audit'
 type RefundActionKey = 'detail' | 'approve' | 'reject' | 'execute'
 type RefundBusinessModeConfig = {
   title: string
@@ -385,31 +383,17 @@ type RefundBusinessModeConfig = {
 const refundBusinessModeConfig: Record<RefundPageMode, RefundBusinessModeConfig> = {
   audit: {
     title: '退款审核',
-    subtitle: '审核退款申请并支持部分退款金额填写，审核结果自动通知用户；通过后进入退款执行列表。',
+    subtitle: '审核退款申请并支持部分退款金额填写，审核通过后可在当前列表直接执行退款。',
     badge: '退款审核',
     badgeType: 'warning',
     businessScope: '审核退款申请',
     defaultStatus: '10',
-    actions: ['detail', 'approve', 'reject']
-  },
-  execute: {
-    title: '退款执行',
-    subtitle: '审核通过后执行退款：支持微信原路退回或线下退款登记，并记录退款流水方便后续追踪。',
-    badge: '退款执行',
-    badgeType: 'primary',
-    businessScope: '执行已审退款',
-    defaultStatus: '20',
-    actions: ['detail', 'execute']
+    actions: ['detail', 'approve', 'reject', 'execute']
   }
 }
 
-const refundPageMode = computed<RefundPageMode>(() =>
-  String(route.path).includes('/refund/execute') ? 'execute' : 'audit'
-)
-const isRefundExecutePage = computed(() => refundPageMode.value === 'execute')
-const currentRefundBusiness = computed(() =>
-  isRefundExecutePage.value ? refundBusinessModeConfig.execute : refundBusinessModeConfig.audit
-)
+const refundPageMode = computed<RefundPageMode>(() => 'audit')
+const currentRefundBusiness = computed(() => refundBusinessModeConfig[refundPageMode.value])
 const pageTitle = computed(() => currentRefundBusiness.value.title)
 const pageSubtitle = computed(() => currentRefundBusiness.value.subtitle)
 const pageBadge = computed(() => currentRefundBusiness.value.badge)

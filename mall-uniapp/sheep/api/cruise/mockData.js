@@ -472,7 +472,59 @@ const mockData = {
       "statusLogs": []
     }
   ],
-  "profile": {
+  "messages": [
+    {
+      "id": 9001,
+      "type": "PRICE_DIFF",
+      "title": "补差价支付通知",
+      "summary": "天津出发韩国济州四晚五日升舱补差 600 元，请在截止时间前完成支付。",
+      "orderId": 502,
+      "orderNo": "CO202607050079",
+      "routeName": "天津出发韩国济州四晚五日",
+      "amount": 60000,
+      "deadline": "2026-07-07 10:10",
+      "createTime": "2026-07-06 10:12",
+      "status": "UNREAD",
+      "paymentOrderId": 6102,
+      "reason": "升舱补差。",
+      "originalAmount": 269900,
+      "adjustedAmount": 329900
+    },
+    {
+      "id": 9002,
+      "type": "PRICE_DIFF",
+      "title": "改期差价待支付",
+      "summary": "上海出发日本五晚六日改期后产生差价 1,196 元，请确认并支付。",
+      "orderId": 501,
+      "orderNo": "CO202607060018",
+      "routeName": "上海出发日本五晚六日",
+      "amount": 119600,
+      "deadline": "2026-07-20 18:00",
+      "createTime": "2026-07-08 16:40",
+      "status": "UNREAD",
+      "paymentOrderId": 6103,
+      "reason": "改期后航期价格变化。",
+      "originalAmount": 1059800,
+      "adjustedAmount": 1179400
+    },
+    {
+      "id": 9003,
+      "type": "PRICE_DIFF",
+      "title": "舱型调整差价提醒",
+      "summary": "客服已为您保留阳台舱，差价 2,000 元，超时未支付将自动关闭。",
+      "orderId": 501,
+      "orderNo": "CO202607060018",
+      "routeName": "上海出发日本五晚六日",
+      "amount": 200000,
+      "deadline": "2026-07-21 12:00",
+      "createTime": "2026-07-09 09:30",
+      "status": "READ",
+      "paymentOrderId": 6104,
+      "reason": "舱型调整产生差价。",
+      "originalAmount": 1059800,
+      "adjustedAmount": 1259800
+    }
+  ],  "profile": {
     "nickname": "演示用户",
     "mobile": "138****5621",
     "memberLevel": "黑金会员",
@@ -552,6 +604,7 @@ export const mockMemberPlans = clone(mockData.memberPlans || []);
 export const mockOrders = clone(mockData.orders || []);
 export const mockProfile = clone(mockData.profile || {});
 export const mockCustomerServices = clone(mockData.customerServices || []);
+export const mockMessages = clone(mockData.messages || []);
 
 export const mockRoutes = routeSeeds.map((route) => {
   const schedules = mockSchedules.filter((schedule) => Number(schedule.routeId) === Number(route.id));
@@ -582,6 +635,7 @@ export const cruiseMockData = {
   profile: mockProfile,
   home: mockHome,
   customerServices: mockCustomerServices,
+  messages: mockMessages,
 };
 
 export const getMockRoute = (id) =>
@@ -598,6 +652,9 @@ export const getMockPassenger = (id) =>
 
 export const getMockOrder = (id) =>
   mockOrders.find((item) => Number(item.id) === Number(id)) || mockOrders[0];
+
+export const getMockMessage = (id) =>
+  mockMessages.find((item) => Number(item.id) === Number(id)) || mockMessages[0];
 
 export const getMockRouteSchedules = (routeId) =>
   mockSchedules.filter((item) => Number(item.routeId) === Number(routeId));

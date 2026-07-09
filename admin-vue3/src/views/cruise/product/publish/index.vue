@@ -3,384 +3,52 @@
     <div class="publish-header">
       <div>
         <h2>发布管理</h2>
-        <p>从已上架的航线、邮轮、航期和舱型导入用户端快照，发布后可在这里单独编辑。</p>
+        <p>已发布产品会直接展示在这里，可继续编辑用户端快照内容。</p>
       </div>
       <el-tag type="warning" effect="plain">用户端快照</el-tag>
-    </div>
-
-    <div class="publish-flow">
-      <div
-        v-for="step in flowSteps"
-        :key="step.key"
-        :class="['flow-step', { 'is-active': step.active, 'is-done': step.done }]"
-      >
-        <div class="flow-step-index">{{ step.index }}</div>
-        <div>
-          <div class="flow-step-title">{{ step.title }}</div>
-          <div class="flow-step-value">{{ step.value }}</div>
-        </div>
-      </div>
-    </div>
-
-    <el-form :inline="true" label-width="88px" class="publish-cascade-form">
-      <el-form-item label="航线">
-        <el-select
-          v-model="selectedRouteId"
-          :loading="routeLoading"
-          clearable
-          filterable
-          class="cascade-select"
-          placeholder="请选择已上架航线"
-        >
-          <el-option
-            v-for="route in routes"
-            :key="String(route.id)"
-            :label="route.routeName || route.name"
-            :value="route.id"
-          />
-        </el-select>
-      </el-form-item>
-      <el-form-item label="航期">
-        <el-select
-          v-model="selectedScheduleId"
-          :loading="scheduleLoading"
-          :disabled="!selectedRouteId"
-          clearable
-          filterable
-          class="cascade-select"
-          placeholder="请选择已上架航期"
-        >
-          <el-option
-            v-for="schedule in availableSchedules"
-            :key="String(schedule.id)"
-            :label="formatScheduleOption(schedule)"
-            :value="schedule.id"
-          />
-        </el-select>
-      </el-form-item>
-      <el-form-item>
-        <el-button
-          type="primary"
-          :disabled="!canGenerateRows"
-          @click="syncPublishRowsFromSelectedCabins"
-        >
-          <Icon icon="ep:plus" class="mr-5px" />
-          生成发布产品
-        </el-button>
-        <el-button @click="resetCascade">
-          <Icon icon="ep:refresh" class="mr-5px" />
-          重置
-        </el-button>
-      </el-form-item>
-    </el-form>
-
-    <div v-if="selectedScheduleId" v-loading="cabinLoading" class="cabin-picker">
-      <div class="cabin-picker-header">
-        <div>
-          <strong>选择舱型</strong>
-          <span>{{ cabinPickerSubtitle }}</span>
-        </div>
-        <div class="cabin-picker-actions">
-          <el-button
-            link
-            type="primary"
-            :disabled="!availableCabins.length"
-            @click="selectAllCabins"
-          >
-            全选
-          </el-button>
-          <el-button link :disabled="!selectedCabinIds.length" @click="clearSelectedCabins">
-            清空
-          </el-button>
-        </div>
-      </div>
-
-      <div v-if="availableCabins.length" class="cabin-card-grid">
-        <div
-          v-for="cabin in availableCabins"
-          :key="String(cabin.id)"
-          :class="['cabin-card', { 'is-selected': isCabinSelected(cabin.id) }]"
-          role="checkbox"
-          :aria-checked="isCabinSelected(cabin.id)"
-          tabindex="0"
-          @click="toggleCabinSelection(cabin.id)"
-          @keydown.enter.prevent="toggleCabinSelection(cabin.id)"
-          @keydown.space.prevent="toggleCabinSelection(cabin.id)"
-        >
-          <div class="cabin-card-title">
-            <div class="cabin-card-main">
-              <el-image
-                v-if="getCabinImage(cabin)"
-                :src="getCabinImage(cabin)"
-                class="cabin-card-image"
-                fit="cover"
-                lazy
-              />
-              <div v-else class="cabin-card-image is-empty">暂无图片</div>
-              <div class="cabin-card-copy">
-                <strong>{{ getCabinName(cabin) }}</strong>
-                <span>舱型编号：{{ getCabinNo(cabin) }}</span>
-              </div>
-            </div>
-            <el-checkbox
-              class="cabin-card-check"
-              :model-value="isCabinSelected(cabin.id)"
-              @click.stop
-              @change="toggleCabinSelection(cabin.id)"
-            />
-          </div>
-          <div class="cabin-card-meta">
-            <span>大人 {{ getCabinAdultCapacity(cabin) }} 人</span>
-            <span>小孩 {{ getCabinChildCapacity(cabin) }} 人</span>
-          </div>
-        </div>
-      </div>
-
-      <el-empty v-else :image-size="72" description="当前航期暂无舱型" />
     </div>
   </ContentWrap>
 
   <ContentWrap>
-    <div class="publish-toolbar">
-      <div class="toolbar-title">
-        <strong>批量设置</strong>
-        <span>{{ batchTargetText }}</span>
+    <div class="publish-workbench">
+      <div class="publish-list-head">
+        <div>
+          <strong>已发布产品</strong>
+          <span>新增后复用编辑页填写发布内容</span>
+        </div>
+        <el-button type="primary" @click="openCreatePublishRow">
+          <Icon icon="ep:plus" class="mr-5px" />
+          新增发布
+        </el-button>
       </div>
-      <el-form :inline="true" label-width="92px" class="batch-form">
-        <el-form-item label="销售价">
-          <el-input-number
-            v-model="batchForm.salePrice"
-            :min="0"
-            :precision="2"
-            :step="100"
-            controls-position="right"
-            class="batch-number"
-          />
-        </el-form-item>
-        <el-form-item label="差价规则">
-          <el-segmented v-model="batchForm.priceRuleMode" :options="priceRuleOptions" />
-        </el-form-item>
-        <el-form-item v-if="batchForm.priceRuleMode === 'FIXED_DIFF'" label="固定差价">
-          <el-input-number
-            v-model="batchForm.singleRoomDiffPrice"
-            :min="0"
-            :precision="2"
-            :step="100"
-            controls-position="right"
-            class="batch-number"
-          />
-        </el-form-item>
-        <el-form-item v-else label="比例差价(%)">
-          <div class="percent-input">
-            <el-input-number
-              v-model="batchForm.percentDiff"
-              :min="0"
-              :precision="2"
-              :step="1"
-              controls-position="right"
-              class="percent-number"
-            />
-            <span class="percent-symbol">%</span>
-          </div>
-        </el-form-item>
-        <el-form-item label="总库存">
-          <el-input-number
-            v-model="batchForm.totalSeats"
-            :min="0"
-            :step="1"
-            controls-position="right"
-            class="batch-number"
-          />
-        </el-form-item>
-        <el-form-item label="可售库存">
-          <el-input-number
-            v-model="batchForm.remainingSeats"
-            :min="0"
-            :step="1"
-            controls-position="right"
-            class="batch-number"
-          />
-        </el-form-item>
-        <el-form-item label="用户端展示">
-          <el-switch v-model="batchForm.onShelf" active-text="上架" inactive-text="下架" />
-        </el-form-item>
-        <el-form-item>
-          <el-button type="primary" plain :disabled="!publishRows.length" @click="applyBatch">
-            <Icon icon="ep:operation" class="mr-5px" />
-            批量设置
-          </el-button>
-        </el-form-item>
-      </el-form>
-    </div>
 
-    <div class="publish-summary">
-      <div v-for="item in summaryItems" :key="item.label" class="summary-item">
-        <span>{{ item.label }}</span>
-        <strong>{{ item.value }}</strong>
+      <div class="publish-summary">
+        <div v-for="item in summaryItems" :key="item.label" class="summary-item">
+          <span>{{ item.label }}</span>
+          <strong>{{ item.value }}</strong>
+        </div>
       </div>
-    </div>
 
-    <el-table
-      v-if="publishRows.length"
-      v-loading="saveLoading"
-      :data="publishRows"
-      row-key="scheduleCabinId"
-      default-expand-all
-      border
-      class="publish-table"
-      @selection-change="handleSelectionChange"
-    >
-      <el-table-column type="selection" width="46" fixed="left" />
-      <el-table-column type="expand" width="46" fixed="left">
-        <template #default="{ row }">
-          <div class="field-overview">
-            <div class="field-overview-head">
-              <div>
-                <strong>用户端发布快照</strong>
-                <span>列表、详情、航期和舱型选择会读取这些字段</span>
-              </div>
-              <el-tag :type="row.onShelf ? 'success' : 'info'" effect="plain">
-                {{ publishStateDisplay(row) }}
-              </el-tag>
-            </div>
-
-            <div class="field-image-row">
-              <div class="field-image-item">
-                <span>航线图片</span>
-                <div v-if="getRouteImages(row).length" class="field-image-gallery">
-                  <el-image
-                    v-for="image in getRouteImages(row)"
-                    :key="image"
-                    :src="image"
-                    :preview-src-list="getRouteImages(row)"
-                    class="field-image"
-                    fit="cover"
-                    preview-teleported
-                  />
-                </div>
-                <div v-else class="field-image-empty">未配置</div>
-              </div>
-              <div class="field-image-item">
-                <span>邮轮图片</span>
-                <div v-if="getShipImages(row).length" class="field-image-gallery">
-                  <el-image
-                    v-for="image in getShipImages(row)"
-                    :key="image"
-                    :src="image"
-                    :preview-src-list="getShipImages(row)"
-                    class="field-image"
-                    fit="cover"
-                    preview-teleported
-                  />
-                </div>
-                <div v-else class="field-image-empty">未配置</div>
-              </div>
-              <div class="field-image-item">
-                <span>舱型图片</span>
-                <div v-if="getCabinImages(row).length" class="field-image-gallery">
-                  <el-image
-                    v-for="image in getCabinImages(row)"
-                    :key="image"
-                    :src="image"
-                    :preview-src-list="getCabinImages(row)"
-                    class="field-image"
-                    fit="cover"
-                    preview-teleported
-                  />
-                </div>
-                <div v-else class="field-image-empty">未配置</div>
-              </div>
-            </div>
-
-            <div class="field-section-grid">
-              <div class="field-section">
-                <strong>航线信息</strong>
-                <div class="field-grid">
-                  <span>航线编号：{{ displayValue(row.routeNo) }}</span>
-                  <span>航线名称：{{ displayValue(row.routeName) }}</span>
-                  <span>邮轮名称：{{ displayValue(row.shipName) }}</span>
-                  <span>出发港：{{ displayValue(row.departurePortName) }}</span>
-                  <span>目的地：{{ displayValue(row.destinationName) }}</span>
-                  <span>天数/晚数：{{ durationDisplay(row) }}</span>
-                  <span>标签：{{ displayValue(row.routeTags) }}</span>
-                </div>
-              </div>
-
-              <div class="field-section">
-                <strong>航期信息</strong>
-                <div class="field-grid">
-                  <span>航期编号：{{ displayValue(row.scheduleNo) }}</span>
-                  <span>出发日期：{{ displayValue(row.departureDate) }}</span>
-                  <span>返程日期：{{ displayValue(row.returnDate) }}</span>
-                  <span>预订截止：{{ displayValue(row.bookingDeadline) }}</span>
-                  <span>提前确认天数：{{ displayValue(row.serviceConfirmDaysBefore) }}</span>
-                </div>
-              </div>
-
-              <div class="field-section">
-                <strong>舱型信息</strong>
-                <div class="field-grid">
-                  <span>舱型编号：{{ displayValue(row.cabinNo) }}</span>
-                  <span>舱型名称：{{ displayValue(row.cabinNameSnapshot) }}</span>
-                  <span>大人入住人数：{{ displayValue(row.adultCapacity) }}</span>
-                  <span>小孩入住人数：{{ displayValue(row.childCapacity) }}</span>
-                  <span>舱型介绍：{{ displayValue(row.cabinDescription) }}</span>
-                </div>
-              </div>
-
-              <div class="field-section">
-                <strong>价格库存与发布</strong>
-                <div class="field-grid">
-                  <span>销售价：{{ formatYuanValue(row.salePrice) }}</span>
-                  <span>划线价：{{ formatYuanValue(row.marketPrice) }}</span>
-                  <span>差价规则：{{ priceRuleDisplay(row) }}</span>
-                  <span>总库存：{{ displayValue(row.totalSeats) }}</span>
-                  <span>可售库存：{{ displayValue(row.remainingSeats) }}</span>
-                  <span>用户端状态：{{ publishStateDisplay(row) }}</span>
-                  <span>发布备注：{{ displayValue(row.publishRemark) }}</span>
-                </div>
-              </div>
-            </div>
-
-            <div class="field-section field-section-text">
-              <strong>详情内容</strong>
-              <div class="field-text-grid">
-                <div>
-                  <span>邮轮介绍</span>
-                  <p>{{ displayValue(row.shipDescription) }}</p>
-                </div>
-                <div>
-                  <span>邮轮设施</span>
-                  <p>{{ displayValue(row.shipFacilities) }}</p>
-                </div>
-                <div>
-                  <span>舱型介绍</span>
-                  <p>{{ displayValue(row.cabinDescription) }}</p>
-                </div>
-                <div>
-                  <span>行程安排</span>
-                  <p>{{ displayValue(row.itineraryContent) }}</p>
-                </div>
-                <div>
-                  <span>费用说明</span>
-                  <p>{{ displayValue(row.feeDescription) }}</p>
-                </div>
-                <div>
-                  <span>预定须知</span>
-                  <p>{{ displayValue(row.bookingNotice) }}</p>
-                </div>
-              </div>
-            </div>
-          </div>
-        </template>
-      </el-table-column>
+      <el-table
+        v-if="publishRows.length"
+        v-loading="saveLoading || publishedLoading"
+        :data="publishRows"
+        row-key="scheduleCabinId"
+        border
+        class="publish-table"
+      >
       <el-table-column label="发布产品" min-width="300" fixed="left">
         <template #default="{ row }">
           <div class="product-cell">
             <div class="product-title-line">
               <el-input v-model="row.productName" maxlength="80" show-word-limit />
             </div>
-            <span>{{ row.productUniqueId }}</span>
+            <div class="product-meta-line">
+              <span>{{ row.productUniqueId }}</span>
+              <el-tag size="small" :type="isPublishedRow(row) ? 'success' : 'info'" effect="plain">
+                {{ publishStateDisplay(row) }}
+              </el-tag>
+            </div>
             <div v-if="getRowTags(row).length" class="tag-preview">
               <el-tag
                 v-for="tag in getRowTags(row)"
@@ -459,9 +127,11 @@
           />
         </template>
       </el-table-column>
-      <el-table-column label="用户端状态" width="120" align="center">
+      <el-table-column label="用户端状态" width="136" align="center">
         <template #default="{ row }">
-          <el-switch v-model="row.onShelf" active-text="上架" inactive-text="下架" />
+          <el-tag :type="isPublishedRow(row) ? 'success' : 'info'" effect="plain">
+            {{ publishStateDisplay(row) }}
+          </el-tag>
         </template>
       </el-table-column>
       <el-table-column label="库存状态" width="110" align="center">
@@ -482,35 +152,104 @@
           </div>
         </template>
       </el-table-column>
-    </el-table>
+      </el-table>
 
-    <el-empty v-else description="请选择航线、航期和舱型" />
+      <el-empty v-else description="暂无已发布产品" />
 
-    <div class="publish-actions">
-      <el-button :disabled="!publishRows.length" @click="syncPublishRowsFromSelectedCabins">
-        <Icon icon="ep:refresh-right" class="mr-5px" />
-        按已选舱型刷新列表
-      </el-button>
-      <el-button
-        type="primary"
-        :loading="saveLoading"
-        :disabled="!publishRows.length"
-        @click="savePublishRows"
-      >
-        <Icon icon="ep:check" class="mr-5px" />
-        保存发布
-      </el-button>
+      <div class="publish-actions">
+        <el-button @click="loadPublishedRows">
+          <Icon icon="ep:refresh-right" class="mr-5px" />
+          刷新已发布列表
+        </el-button>
+        <el-button
+          type="primary"
+          :loading="saveLoading"
+          :disabled="!publishRows.length"
+          @click="savePublishRows"
+        >
+          <Icon icon="ep:check" class="mr-5px" />
+          保存并发布
+        </el-button>
+      </div>
     </div>
   </ContentWrap>
 
   <el-drawer
     v-model="editorVisible"
-    title="编辑发布内容"
+    :title="editorTitle"
     size="760px"
     append-to-body
     destroy-on-close
   >
     <el-form v-if="editingRow" label-position="top" class="publish-editor">
+      <section v-if="editorMode === 'create'" class="editor-section">
+        <div class="editor-section-title">来源选择</div>
+        <el-row :gutter="12">
+          <el-col :span="8">
+            <el-form-item label="航线">
+              <el-select
+                v-model="createSourceForm.routeId"
+                :loading="routeOptionLoading"
+                clearable
+                filterable
+                class="!w-full"
+                placeholder="选择已上架航线"
+                @change="handleCreateRouteChange"
+              >
+                <el-option
+                  v-for="route in routeOptions"
+                  :key="String(route.id)"
+                  :label="getRouteOptionLabel(route)"
+                  :value="route.id"
+                />
+              </el-select>
+            </el-form-item>
+          </el-col>
+          <el-col :span="8">
+            <el-form-item label="航期">
+              <el-select
+                v-model="createSourceForm.scheduleId"
+                :loading="scheduleOptionLoading"
+                :disabled="!createSourceForm.routeId"
+                clearable
+                filterable
+                class="!w-full"
+                placeholder="选择已上架航期"
+                @change="handleCreateScheduleChange"
+              >
+                <el-option
+                  v-for="schedule in scheduleOptions"
+                  :key="String(schedule.id)"
+                  :label="getScheduleOptionLabel(schedule)"
+                  :value="schedule.id"
+                />
+              </el-select>
+            </el-form-item>
+          </el-col>
+          <el-col :span="8">
+            <el-form-item label="舱型">
+              <el-select
+                v-model="createSourceForm.cabinId"
+                :loading="cabinOptionLoading"
+                :disabled="!createSourceForm.scheduleId"
+                clearable
+                filterable
+                class="!w-full"
+                placeholder="选择已上架舱型"
+                @change="handleCreateCabinChange"
+              >
+                <el-option
+                  v-for="cabin in cabinOptions"
+                  :key="String(cabin.id)"
+                  :label="getCabinOptionLabel(cabin)"
+                  :value="cabin.id"
+                />
+              </el-select>
+            </el-form-item>
+          </el-col>
+        </el-row>
+      </section>
+
       <section class="editor-section">
         <div class="editor-section-title">产品展示</div>
         <el-row :gutter="12">
@@ -848,7 +587,7 @@
             </el-form-item>
           </el-col>
           <el-col :span="8">
-            <el-form-item label="用户端状态">
+            <el-form-item label="用户端展示">
               <el-switch v-model="editingRow.onShelf" active-text="上架" inactive-text="下架" />
             </el-form-item>
           </el-col>
@@ -885,6 +624,7 @@ import { buildProductPublishSubmitData, calculateMarketPriceYuan } from '../../c
 defineOptions({ name: 'CruiseProductPublish' })
 
 type PriceRuleMode = 'FIXED_DIFF' | 'PERCENT_DIFF'
+type PublishStatus = 'PUBLISHED' | 'UNPUBLISHED'
 
 interface PublishRow {
   id: number | string
@@ -932,96 +672,39 @@ interface PublishRow {
   totalSeats: number
   remainingSeats: number
   onShelf: boolean
+  publishStatus: PublishStatus
   status: number | string
   publishRemark?: string
+  isLocalCreate?: boolean
 }
 
 const message = useMessage()
-const routes = ref<Record<string, any>[]>([])
 const ships = ref<Record<string, any>[]>([])
-const availableSchedules = ref<Record<string, any>[]>([])
-const availableCabins = ref<Record<string, any>[]>([])
-const selectedRouteId = ref<number | string>()
-const selectedScheduleId = ref<number | string>()
-const selectedCabinIds = ref<Array<number | string>>([])
+const routeOptions = ref<Record<string, any>[]>([])
+const scheduleOptions = ref<Record<string, any>[]>([])
+const cabinOptions = ref<Record<string, any>[]>([])
 const publishRows = ref<PublishRow[]>([])
-const selectedTableRows = ref<PublishRow[]>([])
-const routeLoading = ref(false)
-const scheduleLoading = ref(false)
-const cabinLoading = ref(false)
+const routeOptionLoading = ref(false)
+const scheduleOptionLoading = ref(false)
+const cabinOptionLoading = ref(false)
+const publishedLoading = ref(false)
 const saveLoading = ref(false)
 const editorVisible = ref(false)
 const editingRow = ref<PublishRow>()
-
-const priceRuleOptions = [
-  { label: '固定差价', value: 'FIXED_DIFF' },
-  { label: '比例差价', value: 'PERCENT_DIFF' }
-]
-
-const batchForm = reactive<{
-  salePrice?: number
-  priceRuleMode: PriceRuleMode
-  singleRoomDiffPrice?: number
-  percentDiff?: number
-  totalSeats?: number
-  remainingSeats?: number
-  onShelf: boolean
-}>({
-  priceRuleMode: 'FIXED_DIFF',
-  onShelf: true
-})
+const editorMode = ref<'create' | 'edit'>('edit')
+const createSourceForm = reactive<{
+  routeId?: number | string
+  scheduleId?: number | string
+  cabinId?: number | string
+}>({})
 
 const enabledShelfStatusValues = new Set(['0', 'true', 'ENABLE', 'ENABLED', 'ON_SALE', 'LOW_STOCK'])
 
 const isShelfEnabled = (value: unknown) =>
   value === true || enabledShelfStatusValues.has(String(value))
 
-const canGenerateRows = computed(() =>
-  Boolean(selectedRouteId.value && selectedScheduleId.value && selectedCabinIds.value.length)
-)
-
-const currentRoute = computed(() =>
-  routes.value.find((item) => String(item.id) === String(selectedRouteId.value))
-)
-const currentSchedule = computed(() =>
-  availableSchedules.value.find((item) => String(item.id) === String(selectedScheduleId.value))
-)
-const cabinPickerSubtitle = computed(() => {
-  if (!availableCabins.value.length) return '当前航期暂无舱型'
-  return `已选 ${selectedCabinIds.value.length} / 共 ${availableCabins.value.length} 个舱型`
-})
-
-const flowSteps = computed(() => [
-  {
-    key: 'route',
-    index: 1,
-    title: '选择航线',
-    value: currentRoute.value?.routeName || currentRoute.value?.name || '未选择',
-    active: Boolean(selectedRouteId.value),
-    done: Boolean(selectedRouteId.value)
-  },
-  {
-    key: 'schedule',
-    index: 2,
-    title: '选择航期',
-    value: currentSchedule.value ? formatScheduleOption(currentSchedule.value) : '未选择',
-    active: Boolean(selectedScheduleId.value),
-    done: Boolean(selectedScheduleId.value)
-  },
-  {
-    key: 'cabin',
-    index: 3,
-    title: '选择舱型',
-    value: `${selectedCabinIds.value.length} 个舱型`,
-    active: Boolean(selectedCabinIds.value.length),
-    done: Boolean(publishRows.value.length)
-  }
-])
-
-const batchTargetText = computed(() =>
-  selectedTableRows.value.length
-    ? `已选 ${selectedTableRows.value.length} 个产品`
-    : `全部 ${publishRows.value.length} 个产品`
+const editorTitle = computed(() =>
+  editorMode.value === 'create' ? '新增发布产品' : '编辑发布内容'
 )
 
 const summaryItems = computed(() => {
@@ -1030,12 +713,12 @@ const summaryItems = computed(() => {
     (sum, row) => sum + Number(row.remainingSeats || 0),
     0
   )
-  const published = publishRows.value.filter((row) => row.onShelf).length
+  const published = publishRows.value.filter(isPublishedRow).length
   return [
     { label: '产品数', value: publishRows.value.length },
     { label: '总库存', value: totalSeats },
     { label: '可售库存', value: remainingSeats },
-    { label: '上架产品', value: published }
+    { label: '已发布产品', value: published }
   ]
 })
 
@@ -1108,33 +791,19 @@ const syncRowImages = (row: PublishRow) => {
   row.cabinImageUrl = row.cabinImageUrls[0] || ''
 }
 
-const displayValue = (value: unknown, fallback = '-') => {
-  const text = trimText(value)
-  return text || fallback
+const normalizePublishStatus = (value: unknown, fallback = false): PublishStatus => {
+  const text = String(value ?? '').toUpperCase()
+  if (['PUBLISHED', '已发布'].includes(text)) return 'PUBLISHED'
+  if (['UNPUBLISHED', '未发布'].includes(text)) return 'UNPUBLISHED'
+  return fallback ? 'PUBLISHED' : 'UNPUBLISHED'
 }
 
-const formatYuanValue = (value: unknown) => {
-  const numberValue = toFiniteNumber(value)
-  return numberValue === undefined ? '-' : `￥${numberValue.toFixed(2)}`
-}
+const isPublishedSource = (row: Record<string, any>) =>
+  normalizePublishStatus(row.publishStatus ?? row.publishState) === 'PUBLISHED'
 
-const durationDisplay = (row: PublishRow) => {
-  const days = toFiniteNumber(row.durationDays)
-  const nights = toFiniteNumber(row.durationNights)
-  if (days !== undefined && nights !== undefined) return `${days}天 / ${nights}晚`
-  if (days !== undefined) return `${days}天`
-  if (nights !== undefined) return `${nights}晚`
-  return '-'
-}
+const isPublishedRow = (row: PublishRow) => row.publishStatus === 'PUBLISHED'
 
-const priceRuleDisplay = (row: PublishRow) => {
-  if (row.priceRuleMode === 'PERCENT_DIFF') {
-    return `比例差价 ${displayValue(row.percentDiff, '0')}%`
-  }
-  return `固定差价 ${formatYuanValue(row.singleRoomDiffPrice)}`
-}
-
-const publishStateDisplay = (row: PublishRow) => (row.onShelf ? '上架' : '下架')
+const publishStateDisplay = (row: PublishRow) => (isPublishedRow(row) ? '已发布' : '未发布')
 
 const formatItineraryValue = (value: unknown) => {
   if (Array.isArray(value)) {
@@ -1190,13 +859,50 @@ const buildProductUniqueId = (
   scheduleCabinId: number | string
 ) => `${routeId}_${scheduleId}_${scheduleCabinId}`
 
-const formatScheduleOption = (schedule: Record<string, any>) =>
-  [schedule.scheduleNo || schedule.scheduleCode, schedule.departureDate, schedule.returnDate]
+const getRouteOptionLabel = (route: Record<string, any>) =>
+  firstText(route.routeName, route.name, route.routeNameSnapshot, route.routeNo, route.id)
+
+const getScheduleOptionLabel = (schedule: Record<string, any>) =>
+  [
+    firstText(schedule.scheduleNo, schedule.scheduleCode, schedule.id),
+    schedule.departureDate,
+    schedule.returnDate
+  ]
     .filter(Boolean)
     .join(' / ')
 
+const getCabinOptionLabel = (cabin: Record<string, any>) =>
+  [getCabinName(cabin), getCabinNo(cabin)].filter(Boolean).join(' / ')
+
+const buildCreatePublishRow = (): PublishRow => {
+  const now = Date.now()
+  const id = `NEW_${now}`
+  return {
+    id,
+    routeId: '',
+    scheduleId: '',
+    scheduleCabinId: id,
+    productUniqueId: `PUBLISH_${now}`,
+    productName: '新增发布产品',
+    routeName: '待填写航线',
+    scheduleNo: '待填写航期',
+    cabinName: '待填写舱型',
+    cabinNameSnapshot: '待填写舱型',
+    salePrice: 0,
+    marketPrice: 0,
+    priceRuleMode: 'FIXED_DIFF',
+    singleRoomDiffPrice: 0,
+    totalSeats: 0,
+    remainingSeats: 0,
+    onShelf: true,
+    publishStatus: 'UNPUBLISHED',
+    status: 'ON_SALE',
+    isLocalCreate: true
+  }
+}
+
 const getCabinName = (cabin: Record<string, any>) =>
-  firstText(cabin.cabinNameSnapshot, cabin.cabinTypeNameSnapshot, cabin.cabinTypeName) || '-'
+  firstText(cabin.cabinName, cabin.cabinNameSnapshot, cabin.cabinTypeNameSnapshot, cabin.cabinTypeName) || '-'
 
 const getCabinNo = (cabin: Record<string, any>) =>
   firstText(
@@ -1212,13 +918,10 @@ const getCabinImage = (cabin: Record<string, any>) =>
   normalizeImageList(cabin.cabinImageUrls, cabin.imageUrls, cabin.cabinImageUrl, cabin.imageUrl, cabin.coverImageUrl)[0] ||
   ''
 
-const getCabinAdultCapacity = (cabin: Record<string, any>) =>
-  cabin.adultCapacity ?? cabin.adultCount ?? cabin.adults ?? '-'
-
-const getCabinChildCapacity = (cabin: Record<string, any>) =>
-  cabin.childCapacity ?? cabin.childCount ?? cabin.children ?? '-'
-
 const getRowsFromPage = (data: any) => (Array.isArray(data) ? data : data?.list || [])
+
+const getObjectValue = (value: unknown) =>
+  value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, any>) : {}
 
 const findShipForRoute = (route: Record<string, any> = {}, cabin: Record<string, any> = {}) => {
   const shipId = firstText(route.shipId, cabin.shipId)
@@ -1236,8 +939,8 @@ const findShipForRoute = (route: Record<string, any> = {}, cabin: Record<string,
 }
 
 const buildSourceSnapshot = (cabin: Record<string, any>): Partial<PublishRow> => {
-  const route = currentRoute.value || {}
-  const schedule = currentSchedule.value || {}
+  const route = getObjectValue(cabin.route || cabin.routeInfo || cabin.routeSnapshot)
+  const schedule = getObjectValue(cabin.schedule || cabin.scheduleInfo || cabin.scheduleSnapshot)
   const ship = findShipForRoute(route, cabin) || {}
   const detailSections = parseRouteDetailContent(route.detailContent)
   const routeName = firstText(route.routeName, route.name, cabin.routeName, cabin.routeNameSnapshot) || '-'
@@ -1335,52 +1038,37 @@ const buildSourceSnapshot = (cabin: Record<string, any>): Partial<PublishRow> =>
   }
 }
 
-const isCabinSelected = (cabinId: number | string) =>
-  selectedCabinIds.value.some((id) => String(id) === String(cabinId))
-
-const toggleCabinSelection = (cabinId: number | string) => {
-  selectedCabinIds.value = isCabinSelected(cabinId)
-    ? selectedCabinIds.value.filter((id) => String(id) !== String(cabinId))
-    : [...selectedCabinIds.value, cabinId]
-}
-
-const selectAllCabins = () => {
-  selectedCabinIds.value = availableCabins.value.map((cabin) => cabin.id)
-}
-
-const clearSelectedCabins = () => {
-  selectedCabinIds.value = []
-}
-
-const loadRoutes = async () => {
-  routeLoading.value = true
-  try {
-    const data = await CruiseRouteApi.getPage({ pageNo: 1, pageSize: 100 })
-    routes.value = getRowsFromPage(data).filter((row) => isShelfEnabled(row.onShelf ?? row.status))
-  } finally {
-    routeLoading.value = false
-  }
-}
-
 const loadShips = async () => {
   const data = await CruiseShipApi.getPage({ pageNo: 1, pageSize: 100 })
   ships.value = getRowsFromPage(data)
 }
 
-const loadSchedules = async (routeId: number | string) => {
-  scheduleLoading.value = true
+const loadRouteOptions = async () => {
+  routeOptionLoading.value = true
   try {
-    const data = await CruiseScheduleApi.getPage({ pageNo: 1, pageSize: 100, routeId })
-    availableSchedules.value = getRowsFromPage(data).filter((row) =>
+    const data = await CruiseRouteApi.getPage({ pageNo: 1, pageSize: 100 })
+    routeOptions.value = getRowsFromPage(data).filter((row) =>
       isShelfEnabled(row.onShelf ?? row.status)
     )
   } finally {
-    scheduleLoading.value = false
+    routeOptionLoading.value = false
   }
 }
 
-const loadCabins = async (routeId: number | string, scheduleId: number | string) => {
-  cabinLoading.value = true
+const loadScheduleOptions = async (routeId: number | string) => {
+  scheduleOptionLoading.value = true
+  try {
+    const data = await CruiseScheduleApi.getPage({ pageNo: 1, pageSize: 100, routeId })
+    scheduleOptions.value = getRowsFromPage(data).filter((row) =>
+      isShelfEnabled(row.onShelf ?? row.status)
+    )
+  } finally {
+    scheduleOptionLoading.value = false
+  }
+}
+
+const loadCabinOptions = async (routeId: number | string, scheduleId: number | string) => {
+  cabinOptionLoading.value = true
   try {
     const data = await CruiseScheduleCabinApi.getPage({
       pageNo: 1,
@@ -1388,9 +1076,11 @@ const loadCabins = async (routeId: number | string, scheduleId: number | string)
       routeId,
       scheduleId
     })
-    availableCabins.value = getRowsFromPage(data)
+    cabinOptions.value = getRowsFromPage(data).filter((row) =>
+      isShelfEnabled(row.onShelf ?? row.status)
+    )
   } finally {
-    cabinLoading.value = false
+    cabinOptionLoading.value = false
   }
 }
 
@@ -1405,8 +1095,8 @@ const refreshMarketPrice = (row: PublishRow) => {
 }
 
 const buildPublishRow = (cabin: Record<string, any>, forceSourceSnapshot = false): PublishRow => {
-  const routeId = selectedRouteId.value!
-  const scheduleId = selectedScheduleId.value!
+  const routeId = cabin.routeId ?? cabin.route?.id ?? ''
+  const scheduleId = cabin.scheduleId ?? cabin.schedule?.id ?? ''
   const scheduleCabinId = cabin.id
   const existing = publishRows.value.find(
     (row) => String(row.scheduleCabinId) === String(scheduleCabinId)
@@ -1414,7 +1104,10 @@ const buildPublishRow = (cabin: Record<string, any>, forceSourceSnapshot = false
   const source = buildSourceSnapshot(cabin)
   const keep = <K extends keyof PublishRow>(key: K, fallback: PublishRow[K]) =>
     (forceSourceSnapshot ? fallback : (existing?.[key] ?? cabin[key as string] ?? fallback)) as PublishRow[K]
-  const productUniqueId = buildProductUniqueId(routeId, scheduleId, scheduleCabinId)
+  const productUniqueId = firstText(
+    cabin.productUniqueId,
+    buildProductUniqueId(routeId, scheduleId, scheduleCabinId)
+  )
   const salePrice = existing?.salePrice ?? centsToYuan(cabin.salePrice)
   const priceRuleMode = (existing?.priceRuleMode ||
     cabin.priceRuleMode ||
@@ -1482,6 +1175,9 @@ const buildPublishRow = (cabin: Record<string, any>, forceSourceSnapshot = false
       existing?.remainingSeats ?? cabin.remainingSeats ?? cabin.availableInventory ?? 0
     ),
     onShelf: existing?.onShelf ?? isShelfEnabled(cabin.onShelf ?? cabin.status),
+    publishStatus:
+      existing?.publishStatus ??
+      normalizePublishStatus(cabin.publishStatus ?? cabin.publishState),
     status: existing?.status ?? cabin.status ?? 'ON_SALE',
     publishRemark: existing?.publishRemark ?? cabin.publishRemark
   }
@@ -1491,51 +1187,138 @@ const buildPublishRow = (cabin: Record<string, any>, forceSourceSnapshot = false
   return row
 }
 
-const syncPublishRowsFromSelectedCabins = () => {
-  const selectedCabins = availableCabins.value.filter((cabin) =>
-    selectedCabinIds.value.some((id) => String(id) === String(cabin.id))
+const loadPublishedRows = async () => {
+  publishedLoading.value = true
+  try {
+    const data = await CruiseScheduleCabinApi.getPage({ pageNo: 1, pageSize: 100 })
+    const publishedCabins = getRowsFromPage(data).filter(isPublishedSource)
+    publishRows.value = publishedCabins.map((cabin) => buildPublishRow(cabin))
+  } finally {
+    publishedLoading.value = false
+  }
+}
+
+const resetCreateSourceForm = () => {
+  createSourceForm.routeId = undefined
+  createSourceForm.scheduleId = undefined
+  createSourceForm.cabinId = undefined
+  scheduleOptions.value = []
+  cabinOptions.value = []
+}
+
+const resetCreateRowIdentity = (row: PublishRow) => {
+  const now = Date.now()
+  row.id = `NEW_${now}`
+  row.scheduleCabinId = row.id
+  row.productUniqueId = `PUBLISH_${now}`
+  row.isLocalCreate = true
+}
+
+const getSelectedRoute = () =>
+  routeOptions.value.find((route) => String(route.id) === String(createSourceForm.routeId))
+
+const getSelectedSchedule = () =>
+  scheduleOptions.value.find(
+    (schedule) => String(schedule.id) === String(createSourceForm.scheduleId)
   )
-  publishRows.value = selectedCabins.map((cabin) => buildPublishRow(cabin))
-}
 
-const resetCascade = () => {
-  selectedRouteId.value = undefined
-  selectedScheduleId.value = undefined
-  selectedCabinIds.value = []
-  availableSchedules.value = []
-  availableCabins.value = []
-  publishRows.value = []
-  selectedTableRows.value = []
-}
-
-const handleSelectionChange = (rows: PublishRow[]) => {
-  selectedTableRows.value = rows
-}
-
-const applyBatch = () => {
-  const targetRows = selectedTableRows.value.length ? selectedTableRows.value : publishRows.value
-  targetRows.forEach((row) => {
-    if (batchForm.salePrice !== undefined) row.salePrice = batchForm.salePrice
-    row.priceRuleMode = batchForm.priceRuleMode
-    if (batchForm.priceRuleMode === 'FIXED_DIFF') {
-      if (batchForm.singleRoomDiffPrice !== undefined) {
-        row.singleRoomDiffPrice = batchForm.singleRoomDiffPrice
-      }
-      row.percentDiff = undefined
-    } else {
-      if (batchForm.percentDiff !== undefined) row.percentDiff = batchForm.percentDiff
-      row.singleRoomDiffPrice = undefined
-    }
-    if (batchForm.totalSeats !== undefined) row.totalSeats = batchForm.totalSeats
-    if (batchForm.remainingSeats !== undefined) row.remainingSeats = batchForm.remainingSeats
-    row.onShelf = batchForm.onShelf
-    normalizeStock(row)
-    refreshMarketPrice(row)
+const applySelectedSourceSnapshot = (cabin?: Record<string, any>) => {
+  if (!editingRow.value) return
+  const row = editingRow.value
+  const route = getSelectedRoute()
+  const schedule = getSelectedSchedule()
+  const sourceRow = buildPublishRow(
+    {
+      ...row,
+      ...(cabin || {}),
+      id: cabin?.id ?? row.scheduleCabinId,
+      routeId: route?.id ?? row.routeId,
+      scheduleId: schedule?.id ?? row.scheduleId,
+      route,
+      schedule
+    },
+    true
+  )
+  Object.assign(row, {
+    ...sourceRow,
+    publishStatus: 'UNPUBLISHED',
+    isLocalCreate: cabin ? false : row.isLocalCreate
   })
 }
 
-const editPublishRow = (row: PublishRow) => {
+const handleCreateRouteChange = async (routeId?: number | string) => {
+  if (!editingRow.value) return
+  resetCreateRowIdentity(editingRow.value)
+  createSourceForm.scheduleId = undefined
+  createSourceForm.cabinId = undefined
+  scheduleOptions.value = []
+  cabinOptions.value = []
+  editingRow.value.routeId = routeId || ''
+  editingRow.value.scheduleId = ''
+  editingRow.value.scheduleNo = '待填写航期'
+  editingRow.value.departureDate = ''
+  editingRow.value.returnDate = ''
+  editingRow.value.cabinNo = ''
+  editingRow.value.cabinName = '待填写舱型'
+  editingRow.value.cabinNameSnapshot = '待填写舱型'
+  if (!routeId) {
+    editingRow.value.routeNo = ''
+    editingRow.value.routeName = '待填写航线'
+    editingRow.value.routeImageUrl = ''
+    editingRow.value.routeImageUrls = []
+    editingRow.value.shipName = ''
+    editingRow.value.departurePortName = ''
+    editingRow.value.destinationName = ''
+    editingRow.value.productName = '新增发布产品'
+  }
+  if (routeId) {
+    applySelectedSourceSnapshot()
+    await loadScheduleOptions(routeId)
+  }
+}
+
+const handleCreateScheduleChange = async (scheduleId?: number | string) => {
+  if (!editingRow.value) return
+  resetCreateRowIdentity(editingRow.value)
+  createSourceForm.cabinId = undefined
+  cabinOptions.value = []
+  editingRow.value.scheduleId = scheduleId || ''
+  if (!scheduleId) {
+    editingRow.value.scheduleNo = '待填写航期'
+    editingRow.value.departureDate = ''
+    editingRow.value.returnDate = ''
+  }
+  editingRow.value.cabinNo = ''
+  editingRow.value.cabinName = '待填写舱型'
+  editingRow.value.cabinNameSnapshot = '待填写舱型'
+  if (createSourceForm.routeId && scheduleId) {
+    applySelectedSourceSnapshot()
+    await loadCabinOptions(createSourceForm.routeId, scheduleId)
+  }
+}
+
+const handleCreateCabinChange = (cabinId?: number | string) => {
+  if (!editingRow.value) return
+  if (!cabinId) {
+    resetCreateRowIdentity(editingRow.value)
+    applySelectedSourceSnapshot()
+    return
+  }
+  const cabin = cabinOptions.value.find((item) => String(item.id) === String(cabinId))
+  if (cabin) applySelectedSourceSnapshot(cabin)
+}
+
+const openCreatePublishRow = async () => {
+  const row = buildCreatePublishRow()
+  resetCreateSourceForm()
+  publishRows.value = [row, ...publishRows.value]
+  editPublishRow(row, 'create')
+  if (!routeOptions.value.length) await loadRouteOptions()
+}
+
+const editPublishRow = (row: PublishRow, mode: 'create' | 'edit' = 'edit') => {
   syncRowImages(row)
+  editorMode.value = mode
   editingRow.value = row
   editorVisible.value = true
 }
@@ -1549,9 +1332,7 @@ const finishEditing = () => {
 }
 
 const reimportSourceSnapshot = (row: PublishRow) => {
-  const cabin =
-    availableCabins.value.find((item) => String(item.id) === String(row.scheduleCabinId)) || row
-  const sourceRow = buildPublishRow(cabin, true)
+  const sourceRow = buildPublishRow(row, true)
   Object.assign(row, {
     ...sourceRow,
     salePrice: row.salePrice,
@@ -1562,6 +1343,7 @@ const reimportSourceSnapshot = (row: PublishRow) => {
     totalSeats: row.totalSeats,
     remainingSeats: row.remainingSeats,
     onShelf: row.onShelf,
+    publishStatus: row.publishStatus,
     status: row.status,
     publishRemark: row.publishRemark
   })
@@ -1571,9 +1353,6 @@ const reimportSourceSnapshot = (row: PublishRow) => {
 const removePublishRow = (scheduleCabinId: number | string) => {
   publishRows.value = publishRows.value.filter(
     (row) => String(row.scheduleCabinId) !== String(scheduleCabinId)
-  )
-  selectedCabinIds.value = selectedCabinIds.value.filter(
-    (id) => String(id) !== String(scheduleCabinId)
   )
 }
 
@@ -1603,6 +1382,7 @@ const buildSavePayload = (row: PublishRow) => {
   const data = buildProductPublishSubmitData({
     ...row,
     id: row.scheduleCabinId,
+    publishStatus: 'PUBLISHED',
     status: row.onShelf ? 'ON_SALE' : 'OFF_SALE'
   })
   return {
@@ -1624,7 +1404,20 @@ const savePublishRows = async () => {
   saveLoading.value = true
   try {
     for (const row of publishRows.value) {
-      await CruiseScheduleCabinApi.update(buildSavePayload(row))
+      const payload = buildSavePayload(row)
+      const savedId = row.isLocalCreate
+        ? await CruiseScheduleCabinApi.create(payload)
+        : await CruiseScheduleCabinApi.update(payload)
+      const nextId =
+        savedId && typeof savedId === 'object'
+          ? (savedId as Record<string, any>).id
+          : savedId
+      if (row.isLocalCreate && nextId) {
+        row.id = nextId as number | string
+        row.scheduleCabinId = nextId as number | string
+      }
+      row.isLocalCreate = false
+      row.publishStatus = 'PUBLISHED'
     }
     message.success(`已保存 ${publishRows.value.length} 个发布产品`)
   } finally {
@@ -1632,29 +1425,9 @@ const savePublishRows = async () => {
   }
 }
 
-watch(selectedRouteId, async (routeId) => {
-  selectedScheduleId.value = undefined
-  selectedCabinIds.value = []
-  availableSchedules.value = []
-  availableCabins.value = []
-  publishRows.value = []
-  if (routeId) await loadSchedules(routeId)
-})
-
-watch(selectedScheduleId, async (scheduleId) => {
-  selectedCabinIds.value = []
-  availableCabins.value = []
-  publishRows.value = []
-  if (selectedRouteId.value && scheduleId) await loadCabins(selectedRouteId.value, scheduleId)
-})
-
-watch(selectedCabinIds, () => {
-  syncPublishRowsFromSelectedCabins()
-})
-
 onMounted(() => {
-  loadRoutes()
   loadShips()
+  loadPublishedRows()
 })
 </script>
 
@@ -1680,276 +1453,64 @@ onMounted(() => {
   }
 }
 
-.publish-flow {
+.publish-workbench {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-  margin-bottom: 18px;
+  gap: 14px;
 }
 
-.flow-step {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  min-height: 70px;
-  padding: 14px;
-  border: 1px solid #e5e7eb;
-  border-radius: 8px;
-  background: #f8fafc;
-  transition:
-    border-color 0.2s ease,
-    background 0.2s ease;
-
-  &.is-active {
-    border-color: #409eff;
-    background: #eef6ff;
-  }
-
-  &.is-done .flow-step-index {
-    color: #fff;
-    background: #10b981;
-  }
-}
-
-.flow-step-index {
-  display: grid;
-  width: 32px;
-  height: 32px;
-  color: #475467;
-  font-weight: 700;
-  background: #e5e7eb;
-  border-radius: 50%;
-  place-items: center;
-}
-
-.flow-step-title {
-  color: #101828;
-  font-weight: 700;
-}
-
-.flow-step-value {
-  max-width: 260px;
-  margin-top: 4px;
-  overflow: hidden;
-  color: #667085;
-  font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.publish-cascade-form {
-  margin-bottom: 2px;
-}
-
-.cascade-select {
-  width: 260px;
-}
-
-.cabin-picker {
-  min-height: 126px;
-  padding: 14px;
-  margin-top: 12px;
-  border: 1px solid #e5e7eb;
-  border-radius: 8px;
-  background: #fbfcfe;
-}
-
-.cabin-picker-header {
+.publish-list-head {
   display: flex;
   gap: 12px;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 12px;
 
   strong {
     display: block;
     color: #101828;
-    font-size: 14px;
+    font-size: 16px;
+    line-height: 1.35;
   }
 
   span {
     display: block;
-    margin-top: 4px;
+    margin-top: 3px;
     color: #667085;
     font-size: 12px;
   }
-}
-
-.cabin-picker-actions {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
-
-.cabin-card-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-  gap: 10px;
-}
-
-.cabin-card {
-  min-height: 126px;
-  padding: 12px;
-  cursor: pointer;
-  border: 1px solid #e4e7ed;
-  border-radius: 8px;
-  background: #fff;
-  outline: none;
-  transition:
-    border-color 0.18s ease,
-    box-shadow 0.18s ease,
-    background 0.18s ease;
-
-  &:hover,
-  &:focus-visible {
-    border-color: #79bbff;
-    box-shadow: 0 6px 16px rgb(64 158 255 / 10%);
-  }
-
-  &.is-selected {
-    border-color: #409eff;
-    background: #eef6ff;
-    box-shadow: 0 8px 20px rgb(64 158 255 / 14%);
-  }
-}
-
-.cabin-card-title {
-  display: flex;
-  gap: 10px;
-  align-items: flex-start;
-  justify-content: space-between;
-}
-
-.cabin-card-main {
-  display: grid;
-  grid-template-columns: 72px minmax(0, 1fr);
-  gap: 10px;
-  min-width: 0;
-}
-
-.cabin-card-image {
-  width: 72px;
-  height: 72px;
-  overflow: hidden;
-  color: #98a2b3;
-  font-size: 12px;
-  line-height: 72px;
-  text-align: center;
-  background: #f2f4f7;
-  border-radius: 6px;
-}
-
-.cabin-card-copy {
-  min-width: 0;
-
-  strong {
-    display: block;
-    color: #101828;
-    font-size: 14px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  span {
-    display: block;
-    margin-top: 5px;
-    color: #667085;
-    font-size: 12px;
-    word-break: break-all;
-  }
-}
-
-.cabin-card-check {
-  flex: 0 0 auto;
-}
-
-.cabin-card-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-  margin-top: 14px;
-
-  span {
-    padding: 3px 8px;
-    color: #475467;
-    font-size: 12px;
-    line-height: 20px;
-    background: #f2f4f7;
-    border-radius: 6px;
-  }
-}
-
-.publish-toolbar {
-  padding: 14px 14px 0;
-  margin-bottom: 12px;
-  border: 1px solid #e5e7eb;
-  border-radius: 8px;
-  background: #fbfcfe;
-}
-
-.toolbar-title {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  margin-bottom: 12px;
-
-  strong {
-    color: #101828;
-  }
-
-  span {
-    color: #667085;
-    font-size: 12px;
-  }
-}
-
-.batch-form {
-  margin-bottom: -4px;
-}
-
-.batch-number {
-  width: 132px;
-}
-
-.percent-input {
-  display: inline-flex;
-  gap: 6px;
-  align-items: center;
-  width: 132px;
-}
-
-.percent-number {
-  flex: 1;
-  width: 100%;
-  min-width: 0;
-}
-
-.percent-symbol {
-  flex: 0 0 auto;
-  color: #475467;
-  font-size: 13px;
-  font-weight: 600;
 }
 
 .publish-summary {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
-  margin-bottom: 12px;
 }
 
 .summary-item {
-  padding: 12px 14px;
+  position: relative;
+  min-height: 72px;
+  padding: 14px 16px;
+  overflow: hidden;
   border: 1px solid #eaecf0;
-  border-radius: 8px;
+  border-radius: 10px;
   background: #fff;
+
+  &::before {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    width: 7px;
+    height: 7px;
+    content: '';
+    background: #409eff;
+    border-radius: 999px;
+    opacity: 0.6;
+  }
 
   span {
     display: block;
     color: #667085;
     font-size: 12px;
+    font-weight: 600;
   }
 
   strong {
@@ -1962,9 +1523,24 @@ onMounted(() => {
 
 .publish-table {
   width: 100%;
+  overflow: hidden;
+  border: 1px solid #e7edf5;
+  border-radius: 10px;
+
+  :deep(.el-table__header th) {
+    height: 44px;
+    color: #475467;
+    font-size: 13px;
+    font-weight: 700;
+    background: #f8fafc !important;
+  }
 
   :deep(.el-table__row) {
     background: #fff;
+  }
+
+  :deep(.el-table__body tr:hover > td.el-table__cell) {
+    background: #f9fbff;
   }
 
   :deep(.el-table__expanded-cell) {
@@ -1977,6 +1553,7 @@ onMounted(() => {
   }
 
   :deep(.el-table__cell) {
+    padding: 10px 0;
     vertical-align: middle;
   }
 }
@@ -1995,6 +1572,22 @@ onMounted(() => {
 
 .product-title-line {
   min-width: 0;
+
+  :deep(.el-input__wrapper) {
+    background: #f8fafc;
+    box-shadow: 0 0 0 1px #e4e7ed inset;
+  }
+}
+
+.product-meta-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+
+  > span {
+    margin: 0;
+  }
 }
 
 .tag-preview {
@@ -2003,170 +1596,14 @@ onMounted(() => {
   gap: 6px;
 }
 
-.field-overview {
-  display: grid;
-  gap: 14px;
-  min-width: 0;
-  padding: 18px 22px 20px;
-  border-top: 1px solid #e7edf5;
-  background:
-    linear-gradient(180deg, rgb(64 158 255 / 5%), rgb(255 255 255 / 0%) 148px),
-    #f6f8fb;
-}
-
-.field-overview-head {
-  display: flex;
-  gap: 16px;
-  align-items: flex-start;
-  justify-content: space-between;
-
-  strong {
-    display: block;
-    color: #101828;
-    font-size: 15px;
-    font-weight: 800;
-    line-height: 1.3;
-  }
-
-  span {
-    display: block;
-    margin-top: 4px;
-    color: #667085;
-    font-size: 12px;
-    line-height: 1.4;
-  }
-}
-
-.field-image-row {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.field-image-item {
-  display: grid;
-  grid-template-columns: 76px minmax(0, 1fr);
-  gap: 12px;
-  align-items: stretch;
-  min-width: 0;
-  padding: 10px;
-  border: 1px solid #e6ebf2;
-  border-radius: 8px;
-  background: #fff;
-
-  > span {
-    display: flex;
-    align-items: center;
-    color: #667085;
-    font-size: 12px;
-    font-weight: 700;
-  }
-}
-
-.field-image,
-.field-image-empty {
-  width: 100%;
-  height: 84px;
-  overflow: hidden;
-  border-radius: 6px;
-  background: #f2f4f7;
-}
-
-.field-image-gallery {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
-  gap: 8px;
-  min-width: 0;
-}
-
-.field-image-empty {
-  display: grid;
-  color: #98a2b3;
-  font-size: 12px;
-  place-items: center;
-}
-
-.field-section-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.field-section {
-  min-width: 0;
-  padding: 14px;
-  border: 1px solid #e6ebf2;
-  border-radius: 8px;
-  background: #fff;
-
-  > strong {
-    display: block;
-    margin-bottom: 10px;
-    color: #101828;
-    font-size: 13px;
-    font-weight: 800;
-  }
-}
-
-.field-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px 16px;
-
-  span {
-    min-width: 0;
-    overflow: hidden;
-    color: #475467;
-    font-size: 12px;
-    line-height: 1.45;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-}
-
-.field-section-text {
-  border-color: #dde7f3;
-  background: #fff;
-}
-
-.field-text-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-
-  div {
-    min-width: 0;
-    padding: 10px 12px;
-    border-radius: 6px;
-    background: #f8fafc;
-  }
-
-  span {
-    display: block;
-    margin-bottom: 4px;
-    color: #667085;
-    font-size: 12px;
-    font-weight: 600;
-  }
-
-  p {
-    max-height: 96px;
-    margin: 0;
-    overflow: auto;
-    color: #344054;
-    font-size: 12px;
-    line-height: 1.5;
-    white-space: pre-wrap;
-    word-break: break-word;
-  }
-}
-
 .relation-cell strong {
   color: #101828;
+  font-size: 14px;
+  line-height: 1.35;
 }
 
 .table-number {
-  width: 128px;
+  width: 126px;
 }
 
 .stock-number {
@@ -2177,7 +1614,8 @@ onMounted(() => {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 2px 10px;
+  gap: 4px 10px;
+  line-height: 1.2;
 
   :deep(.el-button + .el-button) {
     margin-left: 0;
@@ -2188,7 +1626,7 @@ onMounted(() => {
   display: flex;
   justify-content: flex-end;
   gap: 10px;
-  margin-top: 16px;
+  padding-top: 4px;
 }
 
 .publish-editor {
@@ -2217,40 +1655,15 @@ onMounted(() => {
 
 @media (max-width: 960px) {
   .publish-header,
+  .publish-list-head,
   .publish-actions {
     flex-direction: column;
     align-items: stretch;
   }
 
-  .publish-flow,
   .publish-summary {
     grid-template-columns: 1fr;
   }
 
-  .cascade-select,
-  .batch-number,
-  .percent-input {
-    width: 100%;
-  }
-
-  .cabin-picker-header,
-  .cabin-picker-actions {
-    align-items: stretch;
-  }
-
-  .cabin-picker-header {
-    flex-direction: column;
-  }
-
-  .cabin-card-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .field-image-row,
-  .field-section-grid,
-  .field-grid,
-  .field-text-grid {
-    grid-template-columns: 1fr;
-  }
 }
 </style>

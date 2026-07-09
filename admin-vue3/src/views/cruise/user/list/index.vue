@@ -40,7 +40,7 @@
         </el-select>
       </el-form-item>
       <el-form-item label="绑定代理商" prop="agentKeyword">
-        <el-input v-model="queryParams.agentKeyword" clearable placeholder="代理商名称" class="!w-210px" @keyup.enter="handleQuery" />
+        <el-input v-model="queryParams.agentKeyword" clearable placeholder="代理商名称/编码" class="!w-210px" @keyup.enter="handleQuery" />
       </el-form-item>
       <el-form-item>
         <el-button @click="handleQuery"><Icon icon="ep:search" class="mr-5px" />搜索</el-button>
@@ -68,6 +68,7 @@
           </el-tag>
         </template>
       </el-table-column>
+      <el-table-column label="代理商编码" prop="boundAgentCode" width="130" />
       <el-table-column label="绑定代理商" prop="boundAgentName" min-width="150" show-overflow-tooltip />
       <el-table-column label="累计订单" prop="orderCount" align="center" width="100" />
       <el-table-column label="累计消费" prop="totalAmount" align="right" width="130">
@@ -153,6 +154,7 @@ interface CruiseUserRow {
   levelName: string
   memberExpireTime: string
   boundAgentName: string
+  boundAgentCode: string
   orderCount: number
   totalAmount: number
   orderRecords: OrderRecord[]
@@ -182,7 +184,8 @@ const userRows = ref<CruiseUserRow[]>([
     memberStatus: 'ACTIVE',
     levelName: '黑金会员',
     memberExpireTime: '2027-05-17',
-    boundAgentName: '华东渠道 A',
+    boundAgentName: '代理商A',
+    boundAgentCode: 'AGT-A-001',
     orderCount: 4,
     totalAmount: 2589600,
     orderRecords: [
@@ -204,7 +207,7 @@ const userRows = ref<CruiseUserRow[]>([
     memberLogs: [
       { time: '2026-05-18 09:21', content: '注册账号' },
       { time: '2026-06-01 10:08', content: '购买黑金邮轮年卡，会员状态更新为有效' },
-      { time: '2026-07-06 09:18', content: '提交邮轮订单，关联代理商华东渠道 A' }
+      { time: '2026-07-06 09:18', content: '提交邮轮订单，关联代理商A' }
     ]
   },
   {
@@ -215,7 +218,8 @@ const userRows = ref<CruiseUserRow[]>([
     memberStatus: 'NORMAL',
     levelName: '普通用户',
     memberExpireTime: '-',
-    boundAgentName: '直营',
+    boundAgentName: '无',
+    boundAgentCode: '-',
     orderCount: 2,
     totalAmount: 1139700,
     orderRecords: [
@@ -240,7 +244,8 @@ const userRows = ref<CruiseUserRow[]>([
     memberStatus: 'EXPIRING',
     levelName: '家庭会员',
     memberExpireTime: '2026-07-31',
-    boundAgentName: '亲子旅行社',
+    boundAgentName: '代理商B',
+    boundAgentCode: 'AGT-B-002',
     orderCount: 7,
     totalAmount: 6238800,
     orderRecords: [
@@ -274,7 +279,10 @@ const filteredUsers = computed(() => {
   return userRows.value.filter((row) => {
     const inMobile = !mobile || row.mobile.includes(mobile)
     const inMemberStatus = !queryParams.memberStatus || row.memberStatus === queryParams.memberStatus
-    const inAgent = !agentKeyword || row.boundAgentName.includes(agentKeyword)
+    const inAgent =
+      !agentKeyword ||
+      row.boundAgentName.includes(agentKeyword) ||
+      row.boundAgentCode.includes(agentKeyword)
     const inRegisterTime =
       queryParams.registerTime.length !== 2 ||
       (row.registerTime.slice(0, 10) >= queryParams.registerTime[0] &&

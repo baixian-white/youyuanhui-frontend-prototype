@@ -65,6 +65,7 @@
   const isLogin = computed(() => userStore.isLogin);
   const menus = [
     { text: '我的订单', desc: '查看预订与确认进度', mark: '订', tap: () => sheep.$router.go('/pages/cruise/orders') },
+    { text: '我的信息', desc: '查看补差价与订单提醒', mark: '信', tap: () => sheep.$router.go('/pages/cruise/messages') },
     { text: '订单退款', desc: '发起或查看退款办理', mark: '退', tap: () => sheep.$router.go('/pages/cruise/refunds') },
     { text: '航线查询', desc: '按邮轮、港口、目的地筛选', mark: '航', tap: () => sheep.$router.go('/pages/cruise/routes') },
     { text: '我的会员', desc: '会员方案与可用权益', mark: '会', tap: () => goMember() },

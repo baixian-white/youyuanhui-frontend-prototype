@@ -7,24 +7,6 @@
       </div>
       <el-tag effect="plain" :type="pageBadgeType">{{ pageBadge }}</el-tag>
     </div>
-    <div class="metrics">
-      <div v-for="item in metricItems" :key="item.label" class="metric">
-        <span class="metric-icon" :class="item.className"><Icon :icon="item.icon" /></span>
-        <span>
-          <b>{{ item.value }}</b>
-          <em>{{ item.label }}</em>
-        </span>
-      </div>
-    </div>
-    <div class="workflow-grid">
-      <div v-for="step in visibleWorkflowSteps" :key="step.key" class="workflow-card">
-        <span class="workflow-icon" :class="step.className"><Icon :icon="step.icon" /></span>
-        <div>
-          <strong>{{ step.title }}</strong>
-          <p>{{ step.copy }}</p>
-        </div>
-      </div>
-    </div>
   </ContentWrap>
 
   <ContentWrap>
@@ -35,15 +17,15 @@
       label-width="84px"
       class="-mb-15px"
     >
-      <el-form-item label="订单类型" prop="orderType">
+      <el-form-item v-if="!isOrderPriceDiffPage" label="订单类型" prop="orderType">
         <el-select
           v-model="queryParams.orderType"
           clearable
           placeholder="全部类型"
           class="!w-180px"
         >
-          <el-option label="邮轮订单" value="CRUISE_ORDER" />
-          <el-option label="会员订单" value="MEMBER_ORDER" disabled />
+          <el-option label="航线订单" value="CRUISE_ORDER" />
+          <el-option label="储值卡订单" value="MEMBER_ORDER" />
         </el-select>
       </el-form-item>
       <el-form-item label="订单号" prop="orderNo">
@@ -63,8 +45,14 @@
           class="!w-150px"
         />
       </el-form-item>
-      <el-form-item label="状态" prop="status">
-        <el-select v-model="queryParams.status" clearable placeholder="全部状态" class="!w-180px">
+      <el-form-item v-if="!isOrderPriceDiffPage" label="订单状态" prop="status">
+        <el-select
+          v-model="queryParams.status"
+          clearable
+          placeholder="全部订单状态"
+          class="!w-200px"
+          @change="handleStatusSelectChange"
+        >
           <el-option
             v-for="item in orderStatusOptions"
             :key="item.value"
@@ -73,7 +61,39 @@
           />
         </el-select>
       </el-form-item>
-      <el-form-item label="确认阶段" prop="servicePhase">
+      <el-form-item v-if="isOrderPriceDiffPage" label="支付状态" prop="priceDiffPayStatus">
+        <el-select
+          v-model="queryParams.priceDiffPayStatus"
+          clearable
+          placeholder="全部支付状态"
+          class="!w-180px"
+          @change="handlePriceDiffPayStatusChange"
+        >
+          <el-option
+            v-for="item in priceDiffPayStatusOptions"
+            :key="item.value"
+            :label="item.label"
+            :value="item.value"
+          />
+        </el-select>
+      </el-form-item>
+      <el-form-item v-if="isOrderPriceDiffPage" label="推送状态" prop="priceDiffPushStatus">
+        <el-select
+          v-model="queryParams.priceDiffPushStatus"
+          clearable
+          placeholder="全部推送状态"
+          class="!w-170px"
+          @change="handleQuery"
+        >
+          <el-option
+            v-for="item in priceDiffPushStatusOptions"
+            :key="item.value"
+            :label="item.label"
+            :value="item.value"
+          />
+        </el-select>
+      </el-form-item>
+      <el-form-item v-if="!isOrderPriceDiffPage" label="确认阶段" prop="servicePhase">
         <el-select
           v-model="queryParams.servicePhase"
           clearable
@@ -88,7 +108,7 @@
           />
         </el-select>
       </el-form-item>
-      <el-form-item label="下单时间" prop="createTime">
+      <el-form-item :label="isOrderPriceDiffPage ? '差价提交时间' : '下单时间'" prop="createTime">
         <el-date-picker
           v-model="queryParams.createTime"
           type="daterange"
@@ -98,13 +118,73 @@
           class="!w-300px"
         />
       </el-form-item>
-      <el-form-item label="代理商" prop="agentId">
-        <el-input-number
-          v-model="queryParams.agentId"
-          :min="1"
-          controls-position="right"
-          class="!w-150px"
+      <el-form-item v-if="!isOrderPriceDiffPage" label="操作时间" prop="lastOperationTime">
+        <el-date-picker
+          v-model="queryParams.lastOperationTime"
+          type="daterange"
+          value-format="YYYY-MM-DD HH:mm:ss"
+          start-placeholder="开始时间"
+          end-placeholder="结束时间"
+          class="!w-300px"
         />
+      </el-form-item>
+      <el-form-item v-if="isOrderPriceDiffPage" label="支付截止时间" prop="priceDiffExpireTime">
+        <el-date-picker
+          v-model="queryParams.priceDiffExpireTime"
+          type="daterange"
+          value-format="YYYY-MM-DD HH:mm:ss"
+          start-placeholder="开始时间"
+          end-placeholder="结束时间"
+          class="!w-300px"
+        />
+      </el-form-item>
+      <el-form-item v-if="isOrderPriceDiffPage" label="差价金额" prop="priceDiffAmountMinYuan">
+        <el-input-number
+          v-model="queryParams.priceDiffAmountMinYuan"
+          :min="0"
+          :precision="2"
+          controls-position="right"
+          placeholder="最低"
+          class="!w-125px"
+        />
+        <span class="range-separator">-</span>
+        <el-input-number
+          v-model="queryParams.priceDiffAmountMaxYuan"
+          :min="0"
+          :precision="2"
+          controls-position="right"
+          placeholder="最高"
+          class="!w-125px"
+        />
+      </el-form-item>
+      <el-form-item v-if="isOrderPriceDiffPage" label="退款金额" prop="refundAmountMinYuan">
+        <el-input-number
+          v-model="queryParams.refundAmountMinYuan"
+          :min="0"
+          :precision="2"
+          controls-position="right"
+          placeholder="最低"
+          class="!w-125px"
+        />
+        <span class="range-separator">-</span>
+        <el-input-number
+          v-model="queryParams.refundAmountMaxYuan"
+          :min="0"
+          :precision="2"
+          controls-position="right"
+          placeholder="最高"
+          class="!w-125px"
+        />
+      </el-form-item>
+      <el-form-item label="代理商" prop="agentId">
+        <el-select v-model="queryParams.agentId" clearable placeholder="全部代理商" class="!w-170px">
+          <el-option
+            v-for="item in agentOptions"
+            :key="item.value"
+            :label="item.label"
+            :value="item.value"
+          />
+        </el-select>
       </el-form-item>
       <el-form-item label="航线" prop="routeId">
         <el-input-number
@@ -130,63 +210,186 @@
   </ContentWrap>
 
   <ContentWrap>
-    <el-table v-loading="loading" :data="list" border stripe empty-text="暂无订单">
-      <el-table-column label="订单号" prop="orderNo" fixed min-width="180" show-overflow-tooltip>
+    <div class="status-shortcuts">
+      <div class="status-shortcuts__filters">
+        <span class="status-shortcuts__label">{{ statusShortcutLabel }}</span>
+        <el-radio-group v-model="activeStatusShortcut" size="small" @change="handleStatusShortcutChange">
+          <el-radio-button
+            v-for="item in currentStatusShortcutOptions"
+            :key="item.value"
+            :label="item.value"
+          >
+            {{ item.label }}
+          </el-radio-button>
+        </el-radio-group>
+      </div>
+      <el-button v-if="isOrderPriceDiffPage" type="primary" @click="openAddPriceDiffOrder">
+        <Icon icon="ep:plus" class="mr-5px" />新增差价订单
+      </el-button>
+    </div>
+  </ContentWrap>
+
+  <ContentWrap>
+        <el-table
+      v-loading="loading"
+      :data="list"
+      border
+      stripe
+      :empty-text="isOrderPriceDiffPage ? '暂无差价订单' : '暂无订单'"
+    >
+      <el-table-column
+        v-if="isOrderPriceDiffPage"
+        label="差价订单号"
+        fixed
+        min-width="180"
+        show-overflow-tooltip
+      >
         <template #default="{ row }">
-          <el-button link type="primary" @click="openDetail(row)">{{
-            row.orderNo || '-'
-          }}</el-button>
+          <el-button link type="primary" @click="openDetail(row)">{{ priceDiffOrderNo(row) }}</el-button>
         </template>
       </el-table-column>
+      <el-table-column
+        v-else
+        label="订单号"
+        prop="orderNo"
+        fixed
+        min-width="180"
+        show-overflow-tooltip
+      >
+        <template #default="{ row }">
+          <el-button link type="primary" @click="openDetail(row)">{{ row.orderNo || '-' }}</el-button>
+        </template>
+      </el-table-column>
+      <el-table-column
+        v-if="isOrderPriceDiffPage"
+        label="订单号"
+        prop="orderNo"
+        min-width="170"
+        show-overflow-tooltip
+      />
+      <el-table-column v-if="!isOrderPriceDiffPage" label="订单类型" prop="orderType" align="center" width="110">
+        <template #default="{ row }">
+          <el-tag :type="orderTypeTagType(row.orderType)" effect="plain">
+            {{ orderTypeLabel(row.orderType) }}
+          </el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column :label="isOrderPriceDiffPage ? '差价提交时间' : '下单时间'" width="160">
+        <template #default="{ row }">
+          {{ formatDateTime(isOrderPriceDiffPage ? priceDiffSubmitTime(row) : row.createTime) }}
+        </template>
+      </el-table-column>
+      <el-table-column v-if="!isOrderPriceDiffPage" label="上一次操作时间" width="170">
+        <template #default="{ row }">{{ formatDateTime(lastOperationTime(row)) }}</template>
+      </el-table-column>
+      <el-table-column v-if="!isOrderPriceDiffPage" label="完成时间" width="170">
+        <template #default="{ row }">{{ formatDateTime(completionTime(row)) }}</template>
+      </el-table-column>
       <el-table-column label="用户ID" prop="userId" align="center" width="100" />
-      <el-table-column
-        label="航线"
-        prop="routeNameSnapshot"
-        min-width="220"
-        show-overflow-tooltip
-      />
-      <el-table-column label="邮轮" prop="shipNameSnapshot" min-width="130" show-overflow-tooltip />
-      <el-table-column label="出发日期" prop="departureDate" width="120">
-        <template #default="{ row }">{{ formatDate(row.departureDate, 'YYYY-MM-DD') }}</template>
+      <el-table-column label="代理商" prop="agentName" min-width="130" show-overflow-tooltip>
+        <template #default="{ row }">{{ row.agentName || '无' }}</template>
       </el-table-column>
-      <el-table-column
-        label="舱型"
-        prop="cabinNameSnapshot"
-        min-width="150"
-        show-overflow-tooltip
-      />
-      <el-table-column label="人数" prop="passengerCount" align="center" width="80" />
-      <el-table-column label="订单金额" prop="totalAmount" align="right" width="120">
-        <template #default="{ row }"
-          ><span class="money">{{ formatMoney(row.totalAmount) }}</span></template
-        >
+
+      <el-table-column v-if="isOrderPriceDiffPage" label="差价推送时间" width="170">
+        <template #default="{ row }">{{ formatDateTime(priceDiffPushTime(row)) }}</template>
       </el-table-column>
-      <el-table-column label="已支付" prop="paidAmount" align="right" width="120">
-        <template #default="{ row }">{{ formatMoney(row.paidAmount) }}</template>
+      <el-table-column v-if="isOrderPriceDiffPage" label="原目标航线" min-width="190" show-overflow-tooltip>
+        <template #default="{ row }">{{ originalTargetRoute(row) }}</template>
       </el-table-column>
-      <el-table-column label="差价" prop="priceAdjustAmount" align="right" width="110">
-        <template #default="{ row }"
-          ><span class="diff-money">{{ formatMoney(row.priceAdjustAmount) }}</span></template
-        >
+      <el-table-column v-if="isOrderPriceDiffPage" label="修改后目标航线" min-width="190" show-overflow-tooltip>
+        <template #default="{ row }">{{ modifiedTargetRoute(row) }}</template>
       </el-table-column>
-      <el-table-column label="确认提醒" min-width="150">
+      <el-table-column v-if="isOrderPriceDiffPage" label="原出发时间" width="130">
+        <template #default="{ row }">{{ formatDate(originalDepartureTime(row), 'YYYY-MM-DD') }}</template>
+      </el-table-column>
+      <el-table-column v-if="isOrderPriceDiffPage" label="修改后出发日期" width="140">
+        <template #default="{ row }">{{ formatDate(modifiedDepartureDate(row), 'YYYY-MM-DD') }}</template>
+      </el-table-column>
+      <el-table-column v-if="isOrderPriceDiffPage" label="原仓型" min-width="150" show-overflow-tooltip>
+        <template #default="{ row }">{{ originalCabinName(row) }}</template>
+      </el-table-column>
+      <el-table-column v-if="isOrderPriceDiffPage" label="修改后仓型" min-width="150" show-overflow-tooltip>
+        <template #default="{ row }">{{ modifiedCabinName(row) }}</template>
+      </el-table-column>
+      <el-table-column v-if="isOrderPriceDiffPage" label="订单原金额" align="right" width="130">
+        <template #default="{ row }">{{ formatMoney(originalOrderAmount(row)) }}</template>
+      </el-table-column>
+      <el-table-column v-if="isOrderPriceDiffPage" label="修改后订单金额" align="right" width="140">
+        <template #default="{ row }">{{ formatMoney(modifiedOrderAmount(row)) }}</template>
+      </el-table-column>
+      <el-table-column v-if="isOrderPriceDiffPage" label="差价" align="right" width="120">
+        <template #default="{ row }"><span class="money">{{ formatMoney(priceDiffAmount(row)) }}</span></template>
+      </el-table-column>
+      <el-table-column v-if="isOrderPriceDiffPage" label="支付截止时间" width="170">
+        <template #default="{ row }">{{ formatDateTime(priceDiffExpireTime(row)) }}</template>
+      </el-table-column>
+      <el-table-column v-if="isOrderPriceDiffPage" label="备注" min-width="220" show-overflow-tooltip>
+        <template #default="{ row }">{{ priceDiffRemark(row) }}</template>
+      </el-table-column>
+      <el-table-column v-if="isOrderPriceDiffPage" label="推送状态" align="center" width="110">
+        <template #default="{ row }">
+          <el-tag :type="priceDiffPushStatus(row).type">{{ priceDiffPushStatus(row).label }}</el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column v-if="isOrderPriceDiffPage" label="支付状态" align="center" width="110">
+        <template #default="{ row }">
+          <el-tag :type="priceDiffPaymentStatus(row).type">{{ priceDiffPaymentStatus(row).label }}</el-tag>
+        </template>
+      </el-table-column>
+
+      <el-table-column v-if="!isOrderPriceDiffPage" label="订单内容" min-width="220" show-overflow-tooltip>
+        <template #default="{ row }">{{ orderContentText(row) }}</template>
+      </el-table-column>
+      <el-table-column v-if="!isOrderPriceDiffPage" label="邮轮" min-width="130" show-overflow-tooltip>
+        <template #default="{ row }">{{ isMemberOrder(row) ? '-' : row.shipNameSnapshot || '-' }}</template>
+      </el-table-column>
+      <el-table-column v-if="!isOrderPriceDiffPage" label="出发日期" prop="departureDate" width="120">
+        <template #default="{ row }">{{ isMemberOrder(row) ? '-' : formatDate(row.departureDate, 'YYYY-MM-DD') }}</template>
+      </el-table-column>
+      <el-table-column v-if="!isOrderPriceDiffPage" label="舱型" min-width="150" show-overflow-tooltip>
+        <template #default="{ row }">{{ isMemberOrder(row) ? '-' : row.cabinNameSnapshot || '-' }}</template>
+      </el-table-column>
+      <el-table-column v-if="!isOrderPriceDiffPage" label="人数" prop="passengerCount" align="center" width="80">
+        <template #default="{ row }">{{ isMemberOrder(row) ? '-' : row.passengerCount }}</template>
+      </el-table-column>
+      <el-table-column v-if="!isOrderPriceDiffPage" label="订单金额" prop="totalAmount" align="right" width="120">
+        <template #default="{ row }"><span class="money">{{ formatMoney(row.totalAmount) }}</span></template>
+      </el-table-column>
+      <el-table-column v-if="!isOrderPriceDiffPage" label="会员卡抵扣金额" prop="memberDiscountAmount" align="right" width="140">
+        <template #default="{ row }">
+          <span class="discount-money">{{ formatMoney(memberCardDeductionAmount(row)) }}</span>
+        </template>
+      </el-table-column>
+      <el-table-column v-if="!isOrderPriceDiffPage" label="支付金额" prop="priceAdjustPaidAmount" align="right" width="130">
+        <template #default="{ row }">{{ formatMoney(orderPaymentAmount(row)) }}</template>
+      </el-table-column>
+      <el-table-column v-if="!isOrderPriceDiffPage" label="差价金额" prop="priceAdjustAmount" align="right" width="120">
+        <template #default="{ row }">{{ isMemberOrder(row) ? '-' : formatMoney(row.priceAdjustAmount) }}</template>
+      </el-table-column>
+      <el-table-column v-if="!isOrderPriceDiffPage" label="退款金额" prop="refundAmount" align="right" width="120">
+        <template #default="{ row }">{{ formatMoney(row.refundAmount) }}</template>
+      </el-table-column>
+      <el-table-column v-if="!isOrderPriceDiffPage" label="确认提醒" min-width="150">
         <template #default="{ row }">
           <el-tag :type="isInConfirmWindow(row) ? 'warning' : 'info'" effect="plain">
             {{ serviceReminderText(row) }}
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="状态" prop="status" align="center" width="130">
+      <el-table-column v-if="!isOrderPriceDiffPage" label="客服备注" prop="serviceRemark" min-width="220" show-overflow-tooltip>
+        <template #default="{ row }">{{ row.serviceRemark || '-' }}</template>
+      </el-table-column>
+      <el-table-column v-if="!isOrderPriceDiffPage" label="订单状态" prop="status" align="center" width="150">
         <template #default="{ row }">
-          <el-tag :type="statusMeta(row.status, orderStatusMeta).type">{{
-            statusMeta(row.status, orderStatusMeta).label
-          }}</el-tag>
+          <el-tag :type="statusMeta(row.status, orderStatusMeta).type">
+            {{ statusMeta(row.status, orderStatusMeta).label }}
+          </el-tag>
         </template>
       </el-table-column>
       <el-table-column label="操作" fixed="right" align="center" :width="orderOperationColumnWidth">
         <template #default="{ row }">
           <el-button
-            v-if="hasOrderTableAction('detail')"
+            v-if="canShowOrderTableAction(row, 'detail')"
             link
             type="primary"
             @click="openDetail(row)"
@@ -194,7 +397,7 @@
             >详情</el-button
           >
           <el-button
-            v-if="hasOrderTableAction('confirm')"
+            v-if="canShowOrderTableAction(row, 'confirm')"
             link
             type="success"
             @click="openConfirm(row, false)"
@@ -202,15 +405,23 @@
             >确认订单</el-button
           >
           <el-button
-            v-if="hasOrderTableAction('priceDiff')"
+            v-if="canShowOrderTableAction(row, 'pushClient')"
             link
-            type="warning"
-            @click="openConfirm(row, true)"
+            type="primary"
+            @click="pushPriceDiffToClient(row)"
             v-hasPermi="['cruise:order:confirm']"
-            >录入差价</el-button
+            >推送客户端</el-button
           >
           <el-button
-            v-if="hasOrderTableAction('change')"
+            v-if="canShowOrderTableAction(row, 'partialRefund')"
+            link
+            type="warning"
+            @click="openPartialRefund(row)"
+            v-hasPermi="['cruise:refund:create']"
+            >申请部分退款</el-button
+          >
+          <el-button
+            v-if="canShowOrderTableAction(row, 'change')"
             link
             type="primary"
             @click="openChange(row)"
@@ -218,23 +429,23 @@
             >发起改期</el-button
           >
           <el-button
-            v-if="hasOrderTableAction('noDiff')"
-            link
-            type="warning"
-            @click="openNoDiff(row)"
-            v-hasPermi="['cruise:order:confirm']"
-            >不补差价处理</el-button
-          >
-          <el-button
-            v-if="hasOrderTableAction('boarding')"
+            v-if="canShowOrderTableAction(row, 'boarding')"
             link
             type="success"
             @click="openBoarding(row)"
             v-hasPermi="['cruise:order:confirm']"
-            >出发登船</el-button
+            >确认出发登船</el-button
           >
           <el-button
-            v-if="hasOrderTableAction('log')"
+            v-if="canShowOrderTableAction(row, 'complete')"
+            link
+            type="success"
+            @click="openComplete(row)"
+            v-hasPermi="['cruise:order:confirm']"
+            >订单完成</el-button
+          >
+          <el-button
+            v-if="canShowOrderTableAction(row, 'log')"
             link
             type="primary"
             @click="openLog(row)"
@@ -242,7 +453,7 @@
             >客服备注</el-button
           >
           <el-button
-            v-if="hasOrderTableAction('cancel')"
+            v-if="canShowOrderTableAction(row, 'cancel')"
             link
             type="danger"
             @click="openCancel(row)"
@@ -265,14 +476,15 @@
       <div class="detail-head">
         <div>
           <strong>{{ currentDetail?.orderNo || '-' }}</strong>
-          <span
-            >{{ currentDetail?.routeNameSnapshot || '-' }} /
-            {{ currentDetail?.cabinNameSnapshot || '-' }}</span
-          >
+          <span>
+            {{ orderContentText(currentDetail) }}
+            <template v-if="!isMemberOrder(currentDetail)"> / {{ currentDetail?.cabinNameSnapshot || '-' }}</template>
+          </span>
         </div>
         <div class="detail-actions">
+
           <el-button
-            v-if="hasOrderDetailAction('confirm')"
+            v-if="canShowOrderDetailAction('confirm')"
             type="success"
             plain
             @click="openConfirm(currentDetail, false)"
@@ -281,16 +493,7 @@
             <Icon icon="ep:check" class="mr-5px" />确认订单
           </el-button>
           <el-button
-            v-if="hasOrderDetailAction('priceDiff')"
-            type="warning"
-            plain
-            @click="openConfirm(currentDetail, true)"
-            v-hasPermi="['cruise:order:confirm']"
-          >
-            <Icon icon="ep:money" class="mr-5px" />录入差价
-          </el-button>
-          <el-button
-            v-if="hasOrderDetailAction('change')"
+            v-if="canShowOrderDetailAction('change')"
             type="primary"
             plain
             @click="openChange(currentDetail)"
@@ -299,16 +502,25 @@
             <Icon icon="ep:calendar" class="mr-5px" />发起改期
           </el-button>
           <el-button
-            v-if="hasOrderDetailAction('boarding')"
+            v-if="canShowOrderDetailAction('boarding')"
             type="success"
             plain
             @click="openBoarding(currentDetail)"
             v-hasPermi="['cruise:order:confirm']"
           >
-            <Icon icon="ep:ship" class="mr-5px" />登船通知
+            <Icon icon="ep:ship" class="mr-5px" />确认出发登船
           </el-button>
           <el-button
-            v-if="hasOrderDetailAction('log')"
+            v-if="canShowOrderDetailAction('complete')"
+            type="success"
+            plain
+            @click="openComplete(currentDetail)"
+            v-hasPermi="['cruise:order:confirm']"
+          >
+            <Icon icon="ep:circle-check" class="mr-5px" />订单完成
+          </el-button>
+          <el-button
+            v-if="canShowOrderDetailAction('log')"
             plain
             @click="openLog(currentDetail)"
             v-hasPermi="['cruise:order:confirm']"
@@ -316,7 +528,7 @@
             <Icon icon="ep:chat-dot-round" class="mr-5px" />客服备注
           </el-button>
           <el-button
-            v-if="hasOrderDetailAction('cancel')"
+            v-if="canShowOrderDetailAction('cancel')"
             type="danger"
             plain
             @click="openCancel(currentDetail)"
@@ -327,83 +539,79 @@
         </div>
       </div>
 
-      <el-alert
-        class="mt-14px"
-        title="状态操作会自动记录操作日志，并按后端通知能力推送确认、改期、差价或取消结果。"
-        type="info"
-        show-icon
-        :closable="false"
-      >
-        <template #default
-          >操作自动记录，操作同步更新订单状态，后续状态流转和通知推送以后台接口处理结果为准。</template
-        >
-      </el-alert>
-
-      <h3 class="section-title">订单信息</h3>
+      <h3 class="section-title">基础信息</h3>
       <el-descriptions :column="3" border class="mt-16px">
         <el-descriptions-item label="状态">
           <el-tag :type="statusMeta(currentDetail?.status, orderStatusMeta).type">
             {{ statusMeta(currentDetail?.status, orderStatusMeta).label }}
           </el-tag>
         </el-descriptions-item>
-        <el-descriptions-item label="用户ID">{{
-          currentDetail?.userId || '-'
-        }}</el-descriptions-item>
-        <el-descriptions-item label="出发日期">{{
-          formatDate(currentDetail?.departureDate, 'YYYY-MM-DD')
-        }}</el-descriptions-item>
-        <el-descriptions-item label="返程日期">{{
-          formatDate(currentDetail?.returnDate, 'YYYY-MM-DD')
-        }}</el-descriptions-item>
-        <el-descriptions-item label="出发港">{{
-          currentDetail?.departurePortNameSnapshot || '-'
-        }}</el-descriptions-item>
-        <el-descriptions-item label="目的地">{{
-          currentDetail?.destinationNameSnapshot || '-'
-        }}</el-descriptions-item>
-        <el-descriptions-item label="订单金额">{{
-          formatMoney(currentDetail?.totalAmount)
-        }}</el-descriptions-item>
-        <el-descriptions-item label="已支付">{{
-          formatMoney(currentDetail?.paidAmount)
-        }}</el-descriptions-item>
-        <el-descriptions-item label="已退款">{{
-          formatMoney(currentDetail?.refundAmount)
-        }}</el-descriptions-item>
-        <el-descriptions-item label="差价金额">{{
-          formatMoney(currentDetail?.priceAdjustAmount)
-        }}</el-descriptions-item>
-        <el-descriptions-item label="确认时间">{{
-          formatDate(currentDetail?.serviceConfirmTime)
-        }}</el-descriptions-item>
-        <el-descriptions-item label="提醒窗口">{{
-          serviceReminderText(currentDetail)
-        }}</el-descriptions-item>
-        <el-descriptions-item label="集合地点">{{
-          boardingInfo(currentDetail).boardingPlace || '-'
-        }}</el-descriptions-item>
-        <el-descriptions-item label="集合时间">{{
-          boardingInfo(currentDetail).boardingTime || '-'
-        }}</el-descriptions-item>
-        <el-descriptions-item label="所需证件">{{
-          formatDocuments(boardingInfo(currentDetail).requiredDocuments)
-        }}</el-descriptions-item>
-        <el-descriptions-item label="备注">{{ currentDetail?.remark || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="订单类型">
+          <el-tag :type="orderTypeTagType(currentDetail?.orderType)" effect="plain">
+            {{ orderTypeLabel(currentDetail?.orderType) }}
+          </el-tag>
+        </el-descriptions-item>
+        <el-descriptions-item label="用户信息">
+          {{ currentDetail?.userId || '-' }} / {{ currentDetail?.mobile || currentDetail?.userName || '-' }}
+        </el-descriptions-item>
+        <el-descriptions-item label="代理商">{{ currentDetail?.agentName || '无' }}</el-descriptions-item>
+        <el-descriptions-item label="下单时间">{{ formatDateTime(currentDetail?.createTime) }}</el-descriptions-item>
+        <el-descriptions-item label="上一次操作时间">{{ formatDateTime(lastOperationTime(currentDetail || {})) }}</el-descriptions-item>
       </el-descriptions>
 
+      <h3 class="section-title">订单内容</h3>
+      <el-descriptions v-if="isMemberOrder(currentDetail)" :column="3" border class="mt-16px">
+        <el-descriptions-item label="储值卡套餐">{{ currentDetail?.memberPlanName || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="订单内容">{{ orderContentText(currentDetail) }}</el-descriptions-item>
+        <el-descriptions-item label="储值卡状态">{{ statusMeta(currentDetail?.status, orderStatusMeta).label }}</el-descriptions-item>
+      </el-descriptions>
+      <el-descriptions v-else :column="3" border class="mt-16px">
+        <el-descriptions-item label="航线">{{ currentDetail?.routeNameSnapshot || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="邮轮">{{ currentDetail?.shipNameSnapshot || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="舱型">{{ currentDetail?.cabinNameSnapshot || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="出发日期">{{ formatDate(currentDetail?.departureDate, 'YYYY-MM-DD') }}</el-descriptions-item>
+        <el-descriptions-item label="返程日期">{{ formatDate(currentDetail?.returnDate, 'YYYY-MM-DD') }}</el-descriptions-item>
+        <el-descriptions-item label="人数">{{ currentDetail?.passengerCount ?? '-' }}</el-descriptions-item>
+        <el-descriptions-item label="出发港">{{ currentDetail?.departurePortNameSnapshot || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="目的地">{{ currentDetail?.destinationNameSnapshot || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="确认提醒">{{ serviceReminderText(currentDetail) }}</el-descriptions-item>
+      </el-descriptions>
+
+      <h3 class="section-title">金额信息</h3>
+      <el-descriptions :column="3" border class="mt-16px">
+        <el-descriptions-item label="订单金额">{{ formatMoney(currentDetail?.totalAmount) }}</el-descriptions-item>
+        <el-descriptions-item label="会员卡抵扣金额">{{ formatMoney(memberCardDeductionAmount(currentDetail)) }}</el-descriptions-item>
+        <el-descriptions-item label="已退款">{{ formatMoney(currentDetail?.refundAmount) }}</el-descriptions-item>
+        <el-descriptions-item label="差价金额">{{ isMemberOrder(currentDetail) ? '-' : formatMoney(currentDetail?.priceAdjustAmount) }}</el-descriptions-item>
+        <el-descriptions-item label="支付金额">{{ formatMoney(orderPaymentAmount(currentDetail)) }}</el-descriptions-item>
+      </el-descriptions>
+
+
       <el-tabs v-model="detailTab" class="mt-18px">
-        <el-tab-pane label="登船人" name="passengers">
+        <el-tab-pane v-if="!isMemberOrder(currentDetail)" label="登船人" name="passengers">
           <el-table :data="currentDetail?.passengers || []" border stripe empty-text="暂无登船人">
-            <el-table-column label="姓名" prop="nameSnapshot" min-width="120" />
-            <el-table-column label="英文名" prop="englishNameSnapshot" min-width="140" />
-            <el-table-column label="证件类型" prop="certificateTypeSnapshot" min-width="120" />
-            <el-table-column label="证件号" prop="certificateNoSnapshot" min-width="180" />
-            <el-table-column label="手机号" prop="phoneSnapshot" min-width="130" />
+            <el-table-column label="姓名" min-width="120">
+              <template #default="{ row }">{{ passengerName(row) }}</template>
+            </el-table-column>
+            <el-table-column label="英文名" min-width="140">
+              <template #default="{ row }">{{ row.englishNameSnapshot || row.englishName || '-' }}</template>
+            </el-table-column>
+            <el-table-column label="证件类型" min-width="120">
+              <template #default="{ row }">{{ passengerCertificateType(row) }}</template>
+            </el-table-column>
+            <el-table-column label="证件号" min-width="180">
+              <template #default="{ row }">{{ row.certificateNoSnapshot || row.certificateNo || '-' }}</template>
+            </el-table-column>
+            <el-table-column label="手机号" min-width="130">
+              <template #default="{ row }">{{ row.phoneSnapshot || row.mobile || row.phone || '-' }}</template>
+            </el-table-column>
           </el-table>
         </el-tab-pane>
         <el-tab-pane label="支付记录" name="payments">
           <el-table :data="currentDetail?.payments || []" border stripe empty-text="暂无支付记录">
-            <el-table-column label="支付单号" prop="paymentNo" min-width="180" />
+            <el-table-column label="支付单号" min-width="180">
+              <template #default="{ row }">{{ paymentNo(row) }}</template>
+            </el-table-column>
             <el-table-column label="金额" prop="amount" align="right" width="120">
               <template #default="{ row }">{{ formatMoney(row.amount) }}</template>
             </el-table-column>
@@ -414,62 +622,104 @@
                 }}</el-tag>
               </template>
             </el-table-column>
-            <el-table-column label="渠道" prop="payChannel" min-width="120" />
-            <el-table-column label="支付时间" prop="paidTime" min-width="170">
-              <template #default="{ row }">{{ formatDate(row.paidTime) }}</template>
+            <el-table-column label="渠道" min-width="120">
+              <template #default="{ row }">{{ paymentChannel(row) }}</template>
+            </el-table-column>
+            <el-table-column label="支付时间" min-width="170">
+              <template #default="{ row }">{{ formatDate(paymentTime(row)) }}</template>
             </el-table-column>
           </el-table>
         </el-tab-pane>
-        <el-tab-pane label="差价记录" name="priceAdjust">
+        <el-tab-pane v-if="!isMemberOrder(currentDetail)" label="差价记录" name="priceAdjust">
           <el-table
             :data="currentDetail?.priceAdjustOrders || []"
             border
             stripe
             empty-text="暂无差价记录"
           >
-            <el-table-column label="差价单号" prop="adjustNo" min-width="180" />
-            <el-table-column label="金额" prop="amount" align="right" width="120">
-              <template #default="{ row }">{{ formatMoney(row.amount) }}</template>
+            <el-table-column label="差价单号" prop="adjustNo" fixed min-width="180" />
+            <el-table-column label="提交时间" width="160">
+              <template #default="{ row }">{{ formatDateTime(detailAdjustmentSubmitTime(row)) }}</template>
             </el-table-column>
-            <el-table-column label="状态" prop="status" align="center" width="120">
+            <el-table-column label="原目标航线" min-width="190" show-overflow-tooltip>
+              <template #default="{ row }">{{ detailAdjustmentOriginalRoute(row) }}</template>
+            </el-table-column>
+            <el-table-column label="修改后目标航线" min-width="190" show-overflow-tooltip>
+              <template #default="{ row }">{{ detailAdjustmentModifiedRoute(row) }}</template>
+            </el-table-column>
+            <el-table-column label="原出发时间" width="130">
+              <template #default="{ row }">{{ formatDate(detailAdjustmentOriginalDeparture(row), 'YYYY-MM-DD') }}</template>
+            </el-table-column>
+            <el-table-column label="修改后出发日期" width="140">
+              <template #default="{ row }">{{ formatDate(detailAdjustmentModifiedDeparture(row), 'YYYY-MM-DD') }}</template>
+            </el-table-column>
+            <el-table-column label="原仓型" min-width="150" show-overflow-tooltip>
+              <template #default="{ row }">{{ detailAdjustmentOriginalCabin(row) }}</template>
+            </el-table-column>
+            <el-table-column label="修改后仓型" min-width="150" show-overflow-tooltip>
+              <template #default="{ row }">{{ detailAdjustmentModifiedCabin(row) }}</template>
+            </el-table-column>
+            <el-table-column label="订单原金额" align="right" width="130">
+              <template #default="{ row }">{{ formatMoney(detailAdjustmentOriginalAmount(row)) }}</template>
+            </el-table-column>
+            <el-table-column label="修改后订单金额" align="right" width="140">
+              <template #default="{ row }">{{ formatMoney(detailAdjustmentModifiedAmount(row)) }}</template>
+            </el-table-column>
+            <el-table-column label="差价金额" align="right" width="120">
+              <template #default="{ row }"><span class="money">{{ formatMoney(detailAdjustmentPriceDiffAmount(row)) }}</span></template>
+            </el-table-column>
+            <el-table-column label="退款金额" align="right" width="120">
+              <template #default="{ row }">{{ formatMoney(detailAdjustmentRefundAmount(row)) }}</template>
+            </el-table-column>
+            <el-table-column label="支付截止时间" width="170">
+              <template #default="{ row }">{{ formatDateTime(detailAdjustmentExpireTime(row)) }}</template>
+            </el-table-column>
+            <el-table-column label="推送状态" align="center" width="110">
               <template #default="{ row }">
-                <el-tag :type="statusMeta(row.status, priceStatusMeta).type">{{
-                  statusMeta(row.status, priceStatusMeta).label
-                }}</el-tag>
+                <el-tag :type="detailPriceDiffPushStatus(row).type">{{ detailPriceDiffPushStatus(row).label }}</el-tag>
               </template>
             </el-table-column>
-            <el-table-column label="原因" prop="reason" min-width="220" show-overflow-tooltip />
-            <el-table-column label="截止时间" prop="expireTime" min-width="170">
-              <template #default="{ row }">{{ formatDate(row.expireTime) }}</template>
+            <el-table-column label="支付状态" align="center" width="110">
+              <template #default="{ row }">
+                <el-tag :type="detailPriceDiffPaymentStatus(row).type">{{ detailPriceDiffPaymentStatus(row).label }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="备注" min-width="220" show-overflow-tooltip>
+              <template #default="{ row }">{{ detailAdjustmentRemark(row) }}</template>
             </el-table-column>
           </el-table>
         </el-tab-pane>
-        <el-tab-pane label="改期申请" name="changes">
+        <el-tab-pane v-if="!isMemberOrder(currentDetail)" label="改期申请" name="changes">
           <el-table
             :data="currentDetail?.changeRequests || []"
             border
             stripe
             empty-text="暂无改期申请"
           >
-            <el-table-column label="申请单号" prop="requestNo" min-width="180" />
+            <el-table-column label="申请单号" prop="requestNo" fixed min-width="180" />
+            <el-table-column label="申请时间" width="160">
+              <template #default="{ row }">{{ formatDateTime(detailAdjustmentSubmitTime(row)) }}</template>
+            </el-table-column>
             <el-table-column label="类型" prop="changeType" min-width="110" />
-            <el-table-column label="目标航期" prop="targetScheduleId" width="110" />
-            <el-table-column label="目标舱型" prop="targetCabinTypeId" width="110" />
-            <el-table-column label="状态" prop="status" align="center" width="120">
-              <template #default="{ row }">
-                <el-tag :type="statusMeta(row.status, changeStatusMeta).type">{{
-                  statusMeta(row.status, changeStatusMeta).label
-                }}</el-tag>
-              </template>
+            <el-table-column label="原目标航线" min-width="190" show-overflow-tooltip>
+              <template #default="{ row }">{{ detailAdjustmentOriginalRoute(row) }}</template>
             </el-table-column>
-            <el-table-column label="原因" prop="reason" min-width="220" show-overflow-tooltip />
-            <el-table-column label="操作" align="center" width="90" fixed="right">
-              <template #default="{ row }"
-                ><el-button link type="primary" @click="openChange(currentDetail, row)"
-                  >处理</el-button
-                ></template
-              >
+            <el-table-column label="修改后目标航线" min-width="190" show-overflow-tooltip>
+              <template #default="{ row }">{{ detailAdjustmentModifiedRoute(row) }}</template>
             </el-table-column>
+            <el-table-column label="原出发时间" width="130">
+              <template #default="{ row }">{{ formatDate(detailAdjustmentOriginalDeparture(row), 'YYYY-MM-DD') }}</template>
+            </el-table-column>
+            <el-table-column label="修改后出发日期" width="140">
+              <template #default="{ row }">{{ formatDate(detailAdjustmentModifiedDeparture(row), 'YYYY-MM-DD') }}</template>
+            </el-table-column>
+            <el-table-column label="原仓型" min-width="150" show-overflow-tooltip>
+              <template #default="{ row }">{{ detailAdjustmentOriginalCabin(row) }}</template>
+            </el-table-column>
+            <el-table-column label="修改后仓型" min-width="150" show-overflow-tooltip>
+              <template #default="{ row }">{{ detailAdjustmentModifiedCabin(row) }}</template>
+            </el-table-column>
+
           </el-table>
         </el-tab-pane>
         <el-tab-pane label="客服备注" name="logs">
@@ -480,36 +730,17 @@
             empty-text="暂无客服备注"
           >
             <el-table-column label="方式" prop="contactType" min-width="110" />
-            <el-table-column label="结果" prop="contactResult" min-width="120" />
+            <el-table-column label="结果" min-width="120">
+              <template #default="{ row }">{{ contactResultText(row.contactResult) }}</template>
+            </el-table-column>
             <el-table-column label="内容" prop="content" min-width="260" show-overflow-tooltip />
             <el-table-column label="操作人" prop="operatorName" min-width="120" />
             <el-table-column label="联系时间" prop="contactedTime" min-width="170">
-              <template #default="{ row }">{{ formatDate(row.contactedTime) }}</template>
+              <template #default="{ row }">{{ formatDate(row.contactedTime || row.createTime) }}</template>
             </el-table-column>
           </el-table>
         </el-tab-pane>
-        <el-tab-pane label="登船信息" name="boarding">
-          <el-descriptions :column="1" border>
-            <el-descriptions-item label="出发登船状态">
-              {{
-                currentDetail?.boardingStatus ||
-                statusMeta(currentDetail?.status, orderStatusMeta).label
-              }}
-            </el-descriptions-item>
-            <el-descriptions-item label="集合地点">{{
-              boardingInfo(currentDetail).boardingPlace || '-'
-            }}</el-descriptions-item>
-            <el-descriptions-item label="集合时间">{{
-              boardingInfo(currentDetail).boardingTime || '-'
-            }}</el-descriptions-item>
-            <el-descriptions-item label="所需证件">{{
-              formatDocuments(boardingInfo(currentDetail).requiredDocuments)
-            }}</el-descriptions-item>
-            <el-descriptions-item label="推送内容">{{
-              boardingInfo(currentDetail).noticeContent || '-'
-            }}</el-descriptions-item>
-          </el-descriptions>
-        </el-tab-pane>
+
         <el-tab-pane label="状态日志" name="statusLogs">
           <el-table :data="currentDetail?.statusLogs || []" border stripe empty-text="暂无状态日志">
             <el-table-column label="流转" min-width="220">
@@ -522,39 +753,119 @@
             <el-table-column label="操作端" prop="operatorType" width="100" />
             <el-table-column label="操作人" prop="operatorName" min-width="120" />
             <el-table-column label="备注" prop="remark" min-width="220" show-overflow-tooltip />
+            <el-table-column label="操作时间" prop="createTime" min-width="170">
+              <template #default="{ row }">{{ formatDate(row.createTime) }}</template>
+            </el-table-column>
           </el-table>
         </el-tab-pane>
       </el-tabs>
     </div>
   </el-drawer>
 
+  <el-dialog v-model="addPriceDiffVisible" title="新增差价订单" width="760px">
+    <el-form ref="addPriceDiffFormRef" :model="addPriceDiffForm" :rules="addPriceDiffRules" label-width="128px">
+      <el-form-item label="订单号" prop="orderNo">
+        <div class="order-match-row">
+          <el-input
+            v-model="addPriceDiffForm.orderNo"
+            placeholder="请输入完整订单号"
+            clearable
+            @input="resetAddPriceDiffMatch"
+          />
+          <el-button :loading="addPriceDiffMatchLoading" @click="matchAddPriceDiffOrder">匹配订单</el-button>
+        </div>
+      </el-form-item>
+      <el-alert
+        v-if="addPriceDiffMatchMessage"
+        :title="addPriceDiffMatchMessage"
+        :type="addPriceDiffMatchedOrder ? 'success' : 'warning'"
+        show-icon
+        :closable="false"
+        class="mb-12px"
+      />
+      <el-descriptions v-if="addPriceDiffMatchedOrder" :column="2" border size="small" class="mb-12px">
+        <el-descriptions-item label="订单号">{{ addPriceDiffMatchedOrder.orderNo }}</el-descriptions-item>
+        <el-descriptions-item label="用户ID">{{ addPriceDiffMatchedOrder.userId || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="原航线">{{ addPriceDiffMatchedOrder.routeNameSnapshot || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="原航期">{{ formatDate(addPriceDiffMatchedOrder.departureDate, 'YYYY-MM-DD') }}</el-descriptions-item>
+        <el-descriptions-item label="原舱型">{{ addPriceDiffMatchedOrder.cabinNameSnapshot || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="订单金额">{{ formatMoney(addPriceDiffMatchedOrder.totalAmount) }}</el-descriptions-item>
+      </el-descriptions>
+      <el-row :gutter="12">
+        <el-col :span="12">
+          <el-form-item label="修改后目标航线" prop="targetRouteSnapshot">
+            <el-input v-model="addPriceDiffForm.targetRouteSnapshot" />
+          </el-form-item>
+        </el-col>
+        <el-col :span="12">
+          <el-form-item label="修改后出发日期" prop="targetDepartureDate">
+            <el-date-picker
+              v-model="addPriceDiffForm.targetDepartureDate"
+              type="date"
+              value-format="YYYY-MM-DD"
+              class="!w-full"
+            />
+          </el-form-item>
+        </el-col>
+      </el-row>
+      <el-row :gutter="12">
+        <el-col :span="12">
+          <el-form-item label="修改后仓型" prop="targetCabinSnapshot">
+            <el-input v-model="addPriceDiffForm.targetCabinSnapshot" />
+          </el-form-item>
+        </el-col>
+        <el-col :span="12">
+          <el-form-item label="差价金额" prop="priceDiffAmountYuan">
+            <el-input-number
+              v-model="addPriceDiffForm.priceDiffAmountYuan"
+              :min="0"
+              :precision="2"
+              :step="100"
+              controls-position="right"
+              class="!w-full"
+            />
+          </el-form-item>
+        </el-col>
+      </el-row>
+      <el-row :gutter="12">
+        <el-col :span="12">
+          <el-form-item label="修改后订单金额">
+            <el-input :model-value="addPriceDiffModifiedAmountText" disabled />
+          </el-form-item>
+        </el-col>
+        <el-col :span="12">
+          <el-form-item label="支付截止" prop="priceDiffExpireTime">
+            <el-date-picker
+              v-model="addPriceDiffForm.priceDiffExpireTime"
+              type="datetime"
+              value-format="YYYY-MM-DD HH:mm:ss"
+              class="!w-full"
+            />
+          </el-form-item>
+        </el-col>
+      </el-row>
+      <el-form-item label="操作人" prop="operatorName">
+        <el-input v-model="addPriceDiffForm.operatorName" />
+      </el-form-item>
+      <el-form-item label="备注" prop="remark">
+        <el-input v-model="addPriceDiffForm.remark" type="textarea" :rows="3" />
+      </el-form-item>
+    </el-form>
+    <template #footer>
+      <el-button @click="addPriceDiffVisible = false">取消</el-button>
+      <el-button type="primary" :loading="actionLoading" @click="submitAddPriceDiffOrder">生成差价订单</el-button>
+    </template>
+  </el-dialog>
   <el-dialog
     v-model="confirmVisible"
     :title="confirmForm.hasPriceDiff ? '录入差价' : '确认订单'"
     width="680px"
   >
+    <div v-if="!confirmForm.hasPriceDiff" class="confirm-order-tip">
+      <div class="confirm-order-tip__text">客户已确认如期出行！</div>
+      <el-link type="primary" :underline="false" @click="goCommunicationLog">未沟通？</el-link>
+    </div>
     <el-form ref="confirmFormRef" :model="confirmForm" :rules="confirmRules" label-width="128px">
-      <el-form-item label="确认结果" prop="confirmResult">
-        <el-radio-group v-model="confirmForm.confirmResult">
-          <el-radio-button label="TRAVEL_AS_PLANNED">如期出行</el-radio-button>
-          <el-radio-button label="NOT_TRAVELING">不出行</el-radio-button>
-          <el-radio-button label="UNREACHABLE">未联系到</el-radio-button>
-        </el-radio-group>
-      </el-form-item>
-      <el-form-item label="确认类型" prop="confirmType">
-        <el-select v-model="confirmForm.confirmType" class="!w-full">
-          <el-option label="无差价确认" value="NORMAL" />
-          <el-option label="创建差价单" value="PRICE_DIFF" />
-        </el-select>
-      </el-form-item>
-      <el-alert
-        v-if="confirmForm.confirmResult === 'NOT_TRAVELING'"
-        title="不出行订单可继续选择更换日期/航线，系统重新计算价格后生成改期订单。"
-        type="warning"
-        class="mb-14px"
-        show-icon
-        :closable="false"
-      />
       <el-form-item v-if="confirmForm.hasPriceDiff" label="差价金额" prop="priceDiffAmountYuan">
         <el-input-number
           v-model="confirmForm.priceDiffAmountYuan"
@@ -567,17 +878,6 @@
       <el-form-item v-if="confirmForm.hasPriceDiff" label="支付截止" prop="priceDiffExpireTime">
         <el-date-picker
           v-model="confirmForm.priceDiffExpireTime"
-          type="datetime"
-          value-format="YYYY-MM-DD HH:mm:ss"
-          class="!w-full"
-        />
-      </el-form-item>
-      <el-form-item label="客服确认记录" prop="result">
-        <el-input v-model="confirmForm.result" />
-      </el-form-item>
-      <el-form-item label="下次跟进" prop="followUpTime">
-        <el-date-picker
-          v-model="confirmForm.followUpTime"
           type="datetime"
           value-format="YYYY-MM-DD HH:mm:ss"
           class="!w-full"
@@ -608,7 +908,16 @@
           />
         </el-select>
       </el-form-item>
-      <el-form-item label="目标出发日期" prop="targetDepartureDate">
+      <el-form-item label="原出发日期" prop="originalDepartureDate">
+        <el-date-picker
+          v-model="changeForm.originalDepartureDate"
+          type="date"
+          value-format="YYYY-MM-DD"
+          class="!w-full"
+          disabled
+        />
+      </el-form-item>
+      <el-form-item label="修改后出发日期" prop="targetDepartureDate">
         <el-date-picker
           v-model="changeForm.targetDepartureDate"
           type="date"
@@ -622,7 +931,15 @@
       <el-form-item label="目标舱型" prop="targetCabinSnapshot">
         <el-input v-model="changeForm.targetCabinSnapshot" placeholder="更换后的舱型" />
       </el-form-item>
-      <el-form-item label="调整后金额" prop="afterAmountYuan">
+      <el-form-item label="订单原金额" prop="originalAmountYuan">
+        <el-input-number
+          v-model="changeForm.originalAmountYuan"
+          :precision="2"
+          class="!w-full"
+          disabled
+        />
+      </el-form-item>
+      <el-form-item label="修改后金额" prop="afterAmountYuan">
         <el-input-number
           v-model="changeForm.afterAmountYuan"
           :min="0"
@@ -631,15 +948,21 @@
           class="!w-full"
         />
       </el-form-item>
-      <el-form-item label="生成改期订单" prop="generateChangeOrder">
-        <el-switch
-          v-model="changeForm.generateChangeOrder"
-          active-text="生成"
-          inactive-text="仅记录"
+      <el-form-item label="差价" prop="priceDiffAmountYuan">
+        <el-input-number
+          :model-value="changePriceDiffAmountYuan"
+          :precision="2"
+          class="!w-full"
+          disabled
         />
       </el-form-item>
-      <el-form-item label="操作人ID" prop="operatorUserId">
-        <el-input-number v-model="changeForm.operatorUserId" :min="1" class="!w-full" />
+      <el-form-item label="支付截止时间" prop="priceDiffExpireTime">
+        <el-date-picker
+          v-model="changeForm.priceDiffExpireTime"
+          type="datetime"
+          value-format="YYYY-MM-DD HH:mm:ss"
+          class="!w-full"
+        />
       </el-form-item>
       <el-form-item label="备注" prop="remark">
         <el-input v-model="changeForm.remark" type="textarea" :rows="3" />
@@ -678,42 +1001,54 @@
       </el-form-item>
     </el-form>
     <template #footer>
-      <el-button @click="noDiffVisible = false">取消</el-button>
-      <el-button type="warning" :loading="actionLoading" @click="submitNoDiff">提交处理</el-button>
     </template>
   </el-dialog>
 
-  <el-dialog v-model="boardingVisible" title="出发登船信息" width="640px">
-    <el-form ref="boardingFormRef" :model="boardingForm" :rules="boardingRules" label-width="128px">
-      <el-form-item label="集合地点" prop="boardingPlace">
+  <el-dialog v-model="boardingVisible" title="确认出发登船" width="520px">
+    <el-form ref="boardingFormRef" :model="boardingForm" label-width="96px">
+      <el-alert
+        title="确认后订单状态由已确认更新为出发登船。"
+        type="info"
+        show-icon
+        :closable="false"
+        class="mb-14px"
+      />
+      <el-form-item label="操作备注" prop="remark">
         <el-input
-          v-model="boardingForm.boardingPlace"
-          placeholder="如：上海吴淞口国际邮轮港 2 号门"
+          v-model="boardingForm.remark"
+          type="textarea"
+          :rows="3"
+          placeholder="可填写本次状态操作备注"
         />
-      </el-form-item>
-      <el-form-item label="集合时间" prop="boardingTime">
-        <el-date-picker
-          v-model="boardingForm.boardingTime"
-          type="datetime"
-          value-format="YYYY-MM-DD HH:mm:ss"
-          class="!w-full"
-        />
-      </el-form-item>
-      <el-form-item label="所需证件" prop="requiredDocuments">
-        <el-input
-          v-model="boardingForm.requiredDocuments"
-          placeholder="身份证、护照、订单确认短信"
-        />
-      </el-form-item>
-      <el-form-item label="登船通知" prop="noticeContent">
-        <el-input v-model="boardingForm.noticeContent" type="textarea" :rows="3" />
       </el-form-item>
     </el-form>
     <template #footer>
       <el-button @click="boardingVisible = false">取消</el-button>
-      <el-button type="primary" :loading="actionLoading" @click="submitBoarding"
-        >推送登船信息</el-button
-      >
+      <el-button type="primary" :loading="actionLoading" @click="submitBoarding">确认出发登船</el-button>
+    </template>
+  </el-dialog>
+
+  <el-dialog v-model="completeVisible" title="订单完成" width="520px">
+    <el-form ref="completeFormRef" :model="completeForm" label-width="96px">
+      <el-alert
+        title="确认后订单状态由出发登船更新为订单完成。"
+        type="success"
+        show-icon
+        :closable="false"
+        class="mb-14px"
+      />
+      <el-form-item label="操作备注" prop="remark">
+        <el-input
+          v-model="completeForm.remark"
+          type="textarea"
+          :rows="3"
+          placeholder="可填写本次状态操作备注"
+        />
+      </el-form-item>
+    </el-form>
+    <template #footer>
+      <el-button @click="completeVisible = false">取消</el-button>
+      <el-button type="primary" :loading="actionLoading" @click="submitComplete">订单完成</el-button>
     </template>
   </el-dialog>
 
@@ -730,9 +1065,7 @@
       <el-form-item label="联系结果" prop="contactResult">
         <el-select v-model="logForm.contactResult" class="!w-full">
           <el-option label="已接通" value="CONNECTED" />
-          <el-option label="未接通" value="NO_ANSWER" />
-          <el-option label="已确认" value="CONFIRMED" />
-          <el-option label="需跟进" value="FOLLOW_UP" />
+          <el-option label="未联系到" value="NO_ANSWER" />
         </el-select>
       </el-form-item>
       <el-form-item label="操作人" prop="operatorName">
@@ -762,12 +1095,169 @@
       <el-button type="danger" :loading="actionLoading" @click="submitCancel">确认取消</el-button>
     </template>
   </el-dialog>
+
+  <el-dialog v-model="partialRefundVisible" title="申请部分退款" width="920px">
+    <el-form
+      ref="partialRefundFormRef"
+      :model="partialRefundForm"
+      :rules="partialRefundRules"
+      label-width="120px"
+      class="partial-refund-form"
+    >
+      <el-row :gutter="12">
+        <el-col :span="12">
+          <el-form-item label="订单号">
+            <el-input :model-value="actionOrder?.orderNo || '-'" disabled />
+          </el-form-item>
+        </el-col>
+        <el-col :span="12">
+          <el-form-item label="可退金额">
+            <el-input :model-value="formatMoney(refundableAmount(actionOrder))" disabled />
+          </el-form-item>
+        </el-col>
+      </el-row>
+
+      <el-descriptions :column="3" border size="small" class="partial-refund-descriptions">
+        <el-descriptions-item label="原航线">{{ actionOrder?.routeNameSnapshot || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="原航期">{{ formatDate(actionOrder?.departureDate, 'YYYY-MM-DD') }}</el-descriptions-item>
+        <el-descriptions-item label="原舱型">{{ actionOrder?.cabinNameSnapshot || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="原邮轮">{{ actionOrder?.shipNameSnapshot || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="原订单金额">{{ formatMoney(actionOrder?.totalAmount) }}</el-descriptions-item>
+        <el-descriptions-item label="原支付金额">{{ formatMoney(orderPaymentAmount(actionOrder)) }}</el-descriptions-item>
+        <el-descriptions-item label="已退金额">{{ formatMoney(actionOrder?.refundAmount) }}</el-descriptions-item>
+      </el-descriptions>
+
+      <h3 class="section-title">依据已发布产品修改</h3>
+      <el-row :gutter="12">
+        <el-col :span="8">
+          <el-form-item label="目标航线" prop="targetRouteId">
+            <el-select
+              v-model="partialRefundForm.targetRouteId"
+              :loading="partialRefundRouteLoading"
+              clearable
+              filterable
+              class="!w-full"
+              placeholder="选择已上架航线"
+              @change="handlePartialRefundRouteChange"
+            >
+              <el-option
+                v-for="item in partialRefundRouteOptions"
+                :key="String(item.id)"
+                :label="getPartialRefundRouteLabel(item)"
+                :value="item.id"
+              />
+            </el-select>
+          </el-form-item>
+        </el-col>
+        <el-col :span="8">
+          <el-form-item label="目标航期" prop="targetScheduleId">
+            <el-select
+              v-model="partialRefundForm.targetScheduleId"
+              :loading="partialRefundScheduleLoading"
+              :disabled="!partialRefundForm.targetRouteId"
+              clearable
+              filterable
+              class="!w-full"
+              placeholder="选择已上架航期"
+              @change="handlePartialRefundScheduleChange"
+            >
+              <el-option
+                v-for="item in partialRefundScheduleOptions"
+                :key="String(item.id)"
+                :label="getPartialRefundScheduleLabel(item)"
+                :value="item.id"
+              />
+            </el-select>
+          </el-form-item>
+        </el-col>
+        <el-col :span="8">
+          <el-form-item label="目标舱型" prop="targetCabinId">
+            <el-select
+              v-model="partialRefundForm.targetCabinId"
+              :loading="partialRefundCabinLoading"
+              :disabled="!partialRefundForm.targetScheduleId"
+              clearable
+              filterable
+              class="!w-full"
+              placeholder="选择已上架舱型"
+              @change="handlePartialRefundCabinChange"
+            >
+              <el-option
+                v-for="item in partialRefundCabinOptions"
+                :key="String(item.id)"
+                :label="getPartialRefundCabinLabel(item)"
+                :value="item.id"
+              />
+            </el-select>
+          </el-form-item>
+        </el-col>
+      </el-row>
+
+      <el-descriptions :column="3" border size="small" class="partial-refund-descriptions">
+        <el-descriptions-item label="产品名称">{{ partialRefundForm.targetProductName || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="产品唯一ID">{{ partialRefundForm.targetProductUniqueId || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="航线编号">{{ partialRefundForm.targetRouteNo || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="航线名称">{{ partialRefundForm.targetRouteSnapshot || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="邮轮名称">{{ partialRefundForm.targetShipNameSnapshot || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="出发港">{{ partialRefundForm.targetDeparturePortNameSnapshot || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="目的地">{{ partialRefundForm.targetDestinationNameSnapshot || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="航期编号">{{ partialRefundForm.targetScheduleNo || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="出发日期">{{ partialRefundForm.targetDepartureDate || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="返程日期">{{ partialRefundForm.targetReturnDate || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="预订截止">{{ partialRefundForm.targetBookingDeadline || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="提前确认天数">{{ partialRefundForm.targetServiceConfirmDaysBefore ?? '-' }}</el-descriptions-item>
+        <el-descriptions-item label="舱型编号">{{ partialRefundForm.targetCabinNo || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="舱型名称">{{ partialRefundForm.targetCabinSnapshot || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="入住人数">
+          大人 {{ partialRefundForm.targetAdultCapacity ?? '-' }} / 小孩 {{ partialRefundForm.targetChildCapacity ?? '-' }}
+        </el-descriptions-item>
+        <el-descriptions-item label="发布销售价/人">{{ formatMoney(yuanToCent(partialRefundForm.targetSalePriceYuan)) }}</el-descriptions-item>
+        <el-descriptions-item label="划线价/人">{{ formatMoney(yuanToCent(partialRefundForm.targetMarketPriceYuan)) }}</el-descriptions-item>
+        <el-descriptions-item label="订单人数">{{ partialRefundPassengerCount(actionOrder) }}</el-descriptions-item>
+        <el-descriptions-item label="系统退款金额">{{ partialRefundSuggestedAmountText }}</el-descriptions-item>
+      </el-descriptions>
+
+      <el-row :gutter="12" class="mt-12px">
+        <el-col :span="8">
+          <el-form-item label="修改后订单金额" prop="targetOrderAmountYuan">
+            <el-input :model-value="partialRefundTargetOrderAmountText" disabled />
+          </el-form-item>
+        </el-col>
+        <el-col :span="8">
+          <el-form-item label="修改后支付金额">
+            <el-input :model-value="partialRefundTargetPayableAmountText" disabled />
+          </el-form-item>
+        </el-col>
+        <el-col :span="8">
+          <el-form-item label="部分退款金额" prop="refundAmountYuan">
+            <el-input :model-value="partialRefundSuggestedAmountText" disabled />
+          </el-form-item>
+        </el-col>
+      </el-row>
+      <el-form-item label="退款原因" prop="reason">
+        <el-input v-model="partialRefundForm.reason" type="textarea" :rows="4" />
+      </el-form-item>
+      <el-form-item label="操作人" prop="operatorName">
+        <el-input v-model="partialRefundForm.operatorName" />
+      </el-form-item>
+    </el-form>
+    <template #footer>
+      <el-button @click="partialRefundVisible = false">取消</el-button>
+      <el-button type="warning" :loading="actionLoading" @click="submitPartialRefund">提交申请</el-button>
+    </template>
+  </el-dialog>
 </template>
 
 <script setup lang="ts">
 import dayjs from 'dayjs'
 import type { FormInstance, FormRules } from 'element-plus'
-import { CruiseOrderApi } from '@/api/cruise'
+import {
+  CruiseOrderApi,
+  CruiseRefundApi,
+  CruiseRouteApi,
+  CruiseScheduleApi,
+  CruiseScheduleCabinApi
+} from '@/api/cruise'
 
 defineOptions({ name: 'CruiseOrderConfirm' })
 
@@ -777,41 +1267,42 @@ type Row = Record<string, any>
 
 const message = useMessage()
 const route = useRoute()
-type OrderPageMode = 'list' | 'detail' | 'statusOperation' | 'priceDiff' | 'travelConfirm'
+const router = useRouter()
+type OrderPageMode = 'list' | 'detail' | 'priceDiff'
 type OrderActionKey =
   | 'detail'
   | 'confirm'
   | 'priceDiff'
+  | 'pushClient'
+  | 'partialRefund'
   | 'change'
   | 'noDiff'
   | 'boarding'
+  | 'complete'
   | 'log'
   | 'cancel'
-type WorkflowStepKey = 'reminder' | 'confirm' | 'change' | 'priceDiff' | 'noDiff' | 'boarding'
 type OrderBusinessModeConfig = {
   title: string
   subtitle: string
   badge: string
   badgeType: TagType
   businessScope: string
-  defaultQuery: { status?: number; servicePhase?: string }
-  workflowStepKeys: WorkflowStepKey[]
+  defaultQuery: { status?: string; servicePhase?: string }
   tableActions: OrderActionKey[]
   detailActions: OrderActionKey[]
 }
 
 const orderBusinessModeConfig: Record<OrderPageMode, OrderBusinessModeConfig> = {
   list: {
-    title: '订单管理',
+    title: '订单工作台',
     subtitle:
-      '查看全部订单，支持按类型、状态、下单时间、代理商、航线多维度筛选；列表只保留查看入口，具体处理进入详情或专项任务页。',
+      '查看全部订单，支持按类型、状态、下单时间、代理商、航线多维度筛选；列表可直接处理确认、改期、登船、完成和取消等状态操作。',
     badge: '订单列表',
     badgeType: 'primary',
     businessScope: '全量检索',
     defaultQuery: { status: undefined, servicePhase: undefined },
-    workflowStepKeys: ['reminder', 'confirm', 'change', 'priceDiff', 'noDiff', 'boarding'],
-    tableActions: ['detail'],
-    detailActions: ['confirm', 'priceDiff', 'change', 'boarding', 'log', 'cancel']
+    tableActions: ['detail', 'confirm', 'priceDiff', 'partialRefund', 'change', 'boarding', 'complete', 'log', 'cancel'],
+    detailActions: ['confirm', 'priceDiff', 'change', 'boarding', 'complete', 'log', 'cancel']
   },
   detail: {
     title: '订单详情',
@@ -821,62 +1312,31 @@ const orderBusinessModeConfig: Record<OrderPageMode, OrderBusinessModeConfig> = 
     badgeType: 'primary',
     businessScope: '详情处理',
     defaultQuery: { status: undefined, servicePhase: undefined },
-    workflowStepKeys: ['confirm', 'change', 'priceDiff', 'noDiff', 'boarding'],
     tableActions: ['detail'],
-    detailActions: ['confirm', 'priceDiff', 'change', 'boarding', 'log', 'cancel']
-  },
-  statusOperation: {
-    title: '状态操作',
-    subtitle:
-      '聚焦客服确认、改期、取消和登船通知等状态流转任务；差价相关动作统一进入差价管理处理。',
-    badge: '状态流转',
-    badgeType: 'primary',
-    businessScope: '状态流转',
-    defaultQuery: { status: undefined, servicePhase: 'WAIT_CONFIRM' },
-    workflowStepKeys: ['reminder', 'confirm', 'change', 'boarding'],
-    tableActions: ['detail', 'confirm', 'change', 'boarding', 'cancel'],
-    detailActions: ['confirm', 'change', 'boarding', 'log', 'cancel']
+    detailActions: ['confirm', 'priceDiff', 'change', 'boarding', 'complete', 'log', 'cancel']
   },
   priceDiff: {
     title: '差价管理',
-    subtitle: '聚焦差价录入、补差通知和不补差价处理；订单确认和登船通知不在此页面重复出现。',
+    subtitle: '单独维护差价订单表，展示差价提交、推送、支付截止和支付状态。',
     badge: '差价处理',
     badgeType: 'warning',
     businessScope: '差价处理',
-    defaultQuery: { status: 50, servicePhase: 'PRICE_DIFF' },
-    workflowStepKeys: ['priceDiff', 'noDiff'],
-    tableActions: ['detail', 'priceDiff', 'noDiff'],
-    detailActions: ['priceDiff', 'noDiff', 'log', 'cancel']
-  },
-  travelConfirm: {
-    title: '出行确认列表',
-    subtitle: '展示出发前15日待确认订单列表，客服只处理出行确认、改期跟进和沟通记录。',
-    badge: '前端演示数据',
-    badgeType: 'warning',
-    businessScope: '出行确认',
-    defaultQuery: { status: undefined, servicePhase: 'WAIT_CONFIRM' },
-    workflowStepKeys: ['reminder', 'confirm', 'change'],
-    tableActions: ['detail', 'confirm', 'change', 'log'],
-    detailActions: ['confirm', 'change', 'log', 'cancel']
+    defaultQuery: { status: undefined, servicePhase: 'PRICE_DIFF' },
+    tableActions: ['detail', 'priceDiff', 'pushClient'],
+    detailActions: ['priceDiff', 'log', 'cancel']
   }
 }
 
 const orderPageMode = computed<OrderPageMode>(() => {
   const path = String(route.path)
-  if (path.includes('/customer-service/travel-confirm')) return 'travelConfirm'
   if (path.includes('/order/detail')) return 'detail'
-  if (path.includes('/order/status')) return 'statusOperation'
   if (path.includes('/order/price-diff')) return 'priceDiff'
   return 'list'
 })
 
-const isTravelConfirmPage = computed(() => orderPageMode.value === 'travelConfirm')
-const isOrderStatusPage = computed(() => orderPageMode.value === 'statusOperation')
 const isOrderPriceDiffPage = computed(() => orderPageMode.value === 'priceDiff')
 const isOrderDetailRoute = computed(() => orderPageMode.value === 'detail')
 const currentOrderBusiness = computed(() => {
-  if (isTravelConfirmPage.value) return orderBusinessModeConfig.travelConfirm
-  if (isOrderStatusPage.value) return orderBusinessModeConfig.statusOperation
   if (isOrderPriceDiffPage.value) return orderBusinessModeConfig.priceDiff
   if (isOrderDetailRoute.value) return orderBusinessModeConfig.detail
   return orderBusinessModeConfig.list
@@ -885,40 +1345,310 @@ const pageTitle = computed(() => currentOrderBusiness.value.title)
 const pageSubtitle = computed(() => currentOrderBusiness.value.subtitle)
 const pageBadge = computed(() => currentOrderBusiness.value.badge)
 const pageBadgeType = computed(() => currentOrderBusiness.value.badgeType)
-const hasOrderTableAction = (action: OrderActionKey) =>
-  currentOrderBusiness.value.tableActions.includes(action)
-const hasOrderDetailAction = (action: OrderActionKey) =>
-  currentOrderBusiness.value.detailActions.includes(action)
+const configuredOrderAction = (action: OrderActionKey, target: 'tableActions' | 'detailActions') =>
+  currentOrderBusiness.value[target].includes(action)
+const canShowOrderAction = (
+  row: Row | undefined,
+  action: OrderActionKey,
+  target: 'tableActions' | 'detailActions'
+) => {
+  if (!configuredOrderAction(action, target)) return false
+  if (isOrderPriceDiffPage.value && target === 'tableActions' && action === 'pushClient') return true
+  if (target === 'tableActions' && action === 'partialRefund') return canApplyPartialRefund(row)
+  return availableOrderActions(row).includes(action)
+}
+const canShowOrderTableAction = (row: Row | undefined, action: OrderActionKey) =>
+  canShowOrderAction(row, action, 'tableActions')
+const canShowOrderDetailAction = (action: OrderActionKey) =>
+  canShowOrderAction(currentDetail.value, action, 'detailActions')
 const orderOperationColumnWidth = computed(() =>
-  Math.min(430, Math.max(110, currentOrderBusiness.value.tableActions.length * 72 + 28))
+  Math.min(560, Math.max(130, currentOrderBusiness.value.tableActions.length * 68 + 28))
 )
 
-const orderStatusOptions = [
-  { label: '待客服确认', value: 10 },
-  { label: '等待确认', value: 20 },
-  { label: '用户申请变更', value: 30 },
-  { label: '变更处理中', value: 40 },
-  { label: '待补差支付', value: 50 },
-  { label: '已确认', value: 60 },
-  { label: '出行中', value: 70 },
-  { label: '已完成', value: 80 },
-  { label: '已取消', value: 90 },
-  { label: '退款中', value: 100 },
-  { label: '已退款', value: 110 }
+const orderTypeOptions = [
+  { label: '航线订单', value: 'CRUISE_ORDER' },
+  { label: '储值卡订单', value: 'MEMBER_ORDER' }
 ]
 
+const agentOptions = [
+  { label: '代理商A', value: 801 },
+  { label: '代理商B', value: 802 },
+  { label: '代理商C', value: 803 },
+  { label: '无', value: 0 }
+]
+
+const orderTypeLabel = (type?: string) =>
+  orderTypeOptions.find((item) => item.value === type)?.label || '-'
+
+const orderTypeTagType = (type?: string): TagType => (type === 'MEMBER_ORDER' ? 'success' : 'primary')
+
+const isMemberOrder = (row?: Row) => row?.orderType === 'MEMBER_ORDER'
+
+const orderContentText = (row?: Row) =>
+  isMemberOrder(row) ? row?.memberPlanName || row?.memberPlanSnapshot || '-' : row?.routeNameSnapshot || '-'
+
+const latestPriceDiffOrder = (row?: Row) => {
+  const orders = Array.isArray(row?.priceAdjustOrders) ? row?.priceAdjustOrders : []
+  return orders.length ? orders[orders.length - 1] : {}
+}
+const latestChangeRequest = (row?: Row) => {
+  const requests = Array.isArray(row?.changeRequests) ? row?.changeRequests : []
+  return requests.length ? requests[requests.length - 1] : {}
+}
+const priceDiffOrderNo = (row?: Row) =>
+  latestPriceDiffOrder(row)?.adjustNo || row?.priceDiffOrderNo || row?.adjustNo || row?.priceAdjustNo
+const hasPriceDiffOrderNo = (row?: Row) => Boolean(priceDiffOrderNo(row))
+const priceDiffSubmitTime = (row?: Row) =>
+  latestPriceDiffOrder(row)?.createTime || row?.priceDiffSubmitTime || row?.serviceConfirmTime || row?.createTime
+const priceDiffPushTime = (row?: Row) =>
+  latestPriceDiffOrder(row)?.pushTime || latestPriceDiffOrder(row)?.priceDiffPushTime || row?.priceDiffPushTime
+const originalTargetRoute = (row?: Row) =>
+  latestPriceDiffOrder(row)?.originalRouteName ||
+  latestChangeRequest(row)?.originalRouteSnapshot ||
+  row?.originalRouteNameSnapshot ||
+  row?.routeNameSnapshot ||
+  '-'
+const modifiedTargetRoute = (row?: Row) =>
+  latestPriceDiffOrder(row)?.targetRouteName ||
+  latestPriceDiffOrder(row)?.modifiedRouteName ||
+  latestChangeRequest(row)?.targetRouteSnapshot ||
+  row?.targetRouteNameSnapshot ||
+  row?.routeNameSnapshot ||
+  '-'
+const originalDepartureTime = (row?: Row) =>
+  latestPriceDiffOrder(row)?.originalDepartureDate ||
+  latestChangeRequest(row)?.originalDepartureDate ||
+  row?.originalDepartureDate ||
+  row?.departureDate
+const modifiedDepartureDate = (row?: Row) =>
+  latestPriceDiffOrder(row)?.targetDepartureDate ||
+  latestPriceDiffOrder(row)?.modifiedDepartureDate ||
+  latestChangeRequest(row)?.targetDepartureDate ||
+  row?.targetDepartureDate ||
+  row?.departureDate
+const originalCabinName = (row?: Row) =>
+  latestPriceDiffOrder(row)?.originalCabinName ||
+  latestChangeRequest(row)?.originalCabinSnapshot ||
+  row?.originalCabinNameSnapshot ||
+  row?.cabinNameSnapshot ||
+  '-'
+const modifiedCabinName = (row?: Row) =>
+  latestPriceDiffOrder(row)?.targetCabinName ||
+  latestPriceDiffOrder(row)?.modifiedCabinName ||
+  latestChangeRequest(row)?.targetCabinSnapshot ||
+  row?.targetCabinNameSnapshot ||
+  row?.cabinNameSnapshot ||
+  '-'
+const originalOrderAmount = (row?: Row) => {
+  const diff = latestPriceDiffOrder(row)
+  return diff.originalAmount ?? latestChangeRequest(row)?.originalAmount ?? row?.originalAmount ?? row?.totalAmount
+}
+const modifiedOrderAmount = (row?: Row) => {
+  const diff = latestPriceDiffOrder(row)
+  return diff.modifiedAmount ?? diff.afterAmount ?? latestChangeRequest(row)?.afterAmount ?? row?.modifiedAmount ?? row?.totalAmount
+}
+const priceDiffAmount = (row?: Row) => {
+  const diff = latestPriceDiffOrder(row)
+  const explicit = diff.amount ?? row?.priceAdjustAmount
+  if (explicit !== undefined && explicit !== null && explicit !== '') return explicit
+  const original = Number(originalOrderAmount(row) || 0)
+  const modified = Number(modifiedOrderAmount(row) || 0)
+  return Math.max(modified - original, 0)
+}
+const priceDiffExpireTime = (row?: Row) =>
+  latestPriceDiffOrder(row)?.expireTime || latestChangeRequest(row)?.priceDiffExpireTime || row?.priceDiffExpireTime
+const priceDiffRemark = (row?: Row) =>
+  latestPriceDiffOrder(row)?.remark || latestPriceDiffOrder(row)?.reason || row?.serviceRemark || '-'
+
+const detailAdjustmentSubmitTime = (row?: Row) =>
+  row?.createTime || row?.submitTime || row?.applyTime || currentDetail.value?.serviceConfirmTime || currentDetail.value?.createTime
+const detailAdjustmentOriginalRoute = (row?: Row) =>
+  row?.originalRouteName ||
+  row?.originalRouteSnapshot ||
+  row?.beforeRouteName ||
+  row?.beforeRouteSnapshot ||
+  currentDetail.value?.routeNameSnapshot ||
+  '-'
+const detailAdjustmentModifiedRoute = (row?: Row) =>
+  row?.targetRouteName ||
+  row?.modifiedRouteName ||
+  row?.targetRouteSnapshot ||
+  row?.afterRouteSnapshot ||
+  currentDetail.value?.routeNameSnapshot ||
+  '-'
+const detailAdjustmentOriginalDeparture = (row?: Row) =>
+  row?.originalDepartureDate || row?.beforeDepartureDate || currentDetail.value?.departureDate
+const detailAdjustmentModifiedDeparture = (row?: Row) =>
+  row?.targetDepartureDate || row?.modifiedDepartureDate || row?.afterDepartureDate || currentDetail.value?.departureDate
+const detailAdjustmentOriginalCabin = (row?: Row) =>
+  row?.originalCabinName ||
+  row?.originalCabinSnapshot ||
+  row?.beforeCabinName ||
+  row?.beforeCabinSnapshot ||
+  currentDetail.value?.cabinNameSnapshot ||
+  '-'
+const detailAdjustmentModifiedCabin = (row?: Row) =>
+  row?.targetCabinName ||
+  row?.modifiedCabinName ||
+  row?.targetCabinSnapshot ||
+  row?.afterCabinName ||
+  row?.afterCabinSnapshot ||
+  currentDetail.value?.cabinNameSnapshot ||
+  '-'
+const detailAdjustmentOriginalAmount = (row?: Row) =>
+  row?.originalAmount ?? row?.beforeAmount ?? currentDetail.value?.totalAmount
+const detailAdjustmentModifiedAmount = (row?: Row) =>
+  row?.modifiedAmount ?? row?.afterAmount ?? row?.targetAmount ?? currentDetail.value?.totalAmount
+const detailAdjustmentDeltaAmount = (row?: Row) =>
+  Number(detailAdjustmentModifiedAmount(row) || 0) - Number(detailAdjustmentOriginalAmount(row) || 0)
+const detailAdjustmentPriceDiffAmount = (row?: Row) => {
+  const explicit = row?.priceDiffAmount ?? row?.amount
+  if (explicit !== undefined && explicit !== null && explicit !== '') return explicit
+  return Math.max(detailAdjustmentDeltaAmount(row), 0)
+}
+const detailAdjustmentRefundAmount = (row?: Row) => {
+  const explicit = row?.refundAmount ?? row?.refundedAmount ?? row?.refundPrice
+  if (explicit !== undefined && explicit !== null && explicit !== '') return explicit
+  return Math.max(-detailAdjustmentDeltaAmount(row), 0)
+}
+const detailAdjustmentExpireTime = (row?: Row) =>
+  row?.expireTime || row?.priceDiffExpireTime || row?.paymentExpireTime
+const detailAdjustmentRemark = (row?: Row) => row?.remark || row?.reason || '-'
+const detailPriceDiffPushStatus = (row?: Row): StatusMeta =>
+  row?.pushTime || row?.priceDiffPushTime
+    ? { label: '已推送', type: 'success' }
+    : { label: '未推送', type: 'info' }
+const detailPriceDiffPaymentStatus = (row?: Row): StatusMeta => {
+  const meta = statusMeta(row?.payStatus ?? row?.paymentStatus ?? row?.status ?? 10, paymentStatusMeta)
+  return meta.label === '未支付' ? { label: '待支付', type: meta.type } : meta
+}
+
+const priceDiffPushStatusValue = (row?: Row) => (priceDiffPushTime(row) ? 'PUSHED' : 'UNPUSHED')
+const priceDiffPaymentStatusValue = (row?: Row) =>
+  String(latestPriceDiffOrder(row)?.status ?? row?.priceDiffPayStatus ?? 10)
+const priceDiffPushStatus = (row?: Row): StatusMeta =>
+  priceDiffPushStatusValue(row) === 'PUSHED'
+    ? { label: '已推送', type: 'success' }
+    : { label: '未推送', type: 'info' }
+const priceDiffPaymentStatus = (row?: Row): StatusMeta => {
+  const meta = statusMeta(priceDiffPaymentStatusValue(row), paymentStatusMeta)
+  return meta.label === '未支付' ? { label: '待支付', type: meta.type } : meta
+}
+
+const cruiseOrderActionVisibleMap: Record<string, OrderActionKey[]> = {
+  PENDING_PAYMENT: ['detail', 'log', 'cancel'],
+  TENTATIVE: ['detail', 'confirm', 'priceDiff', 'change', 'cancel', 'log'],
+  WAITING_CONFIRM: ['detail', 'confirm', 'priceDiff', 'change', 'cancel', 'log'],
+  PRICE_ADJUST_PENDING: ['detail', 'pushClient', 'cancel', 'log'],
+  CONFIRMED: ['detail', 'boarding', 'change', 'cancel', 'log'],
+  BOARDING: ['detail', 'complete', 'log'],
+  COMPLETED: ['detail', 'log'],
+  CANCELLED: ['detail', 'log'],
+  REFUNDED: ['detail', 'log'],
+  PRICE_DIFF_TIMEOUT_CLOSED: ['detail', 'cancel', 'log']
+}
+
+const memberOrderActionVisibleMap: Record<string, OrderActionKey[]> = {
+  PENDING_PAYMENT: ['detail', 'cancel', 'log'],
+  TENTATIVE: ['detail', 'cancel', 'log'],
+  WAITING_CONFIRM: ['detail', 'cancel', 'log'],
+  CONFIRMED: ['detail', 'log'],
+  COMPLETED: ['detail', 'log'],
+  CANCELLED: ['detail', 'log'],
+  REFUNDED: ['detail', 'log']
+}
+
+const availableOrderActions = (row?: Row): OrderActionKey[] => {
+  const status = normalizeOrderStatusValue(row?.status)
+  if (isMemberOrder(row)) return memberOrderActionVisibleMap[status] || ['detail', 'log']
+  return cruiseOrderActionVisibleMap[status] || ['detail', 'log']
+}
+const orderStatusOptions = [
+  { label: '待支付', value: 'PENDING_PAYMENT' },
+  { label: '暂定成功', value: 'TENTATIVE' },
+  { label: '待客服确认', value: 'WAITING_CONFIRM' },
+  { label: '待补差价', value: 'PRICE_ADJUST_PENDING' },
+  { label: '已确认', value: 'CONFIRMED' },
+  { label: '出发登船', value: 'BOARDING' },
+  { label: '订单完成', value: 'COMPLETED' },
+  { label: '已取消', value: 'CANCELLED' },
+  { label: '已退款', value: 'REFUNDED' },
+  { label: '差价超时关闭', value: 'PRICE_DIFF_TIMEOUT_CLOSED' }
+]
+
+const abnormalOrderStatuses = ['CANCELLED', 'REFUNDED', 'PRICE_DIFF_TIMEOUT_CLOSED']
+const statusShortcutOptions = [
+  { label: '全部订单', value: 'ALL' },
+  { label: '待支付', value: 'PENDING_PAYMENT' },
+  { label: '暂定成功', value: 'TENTATIVE' },
+  { label: '待客服确认', value: 'WAITING_CONFIRM' },
+  { label: '待补差价', value: 'PRICE_ADJUST_PENDING' },
+  { label: '已确认', value: 'CONFIRMED' },
+  { label: '出发登船', value: 'BOARDING' },
+  { label: '订单完成', value: 'COMPLETED' },
+  { label: '异常订单', value: 'ABNORMAL' }
+]
+
+const priceDiffPayStatusOptions = [
+  { label: '待支付', value: '10' },
+  { label: '支付中', value: '20' },
+  { label: '已支付', value: '30' },
+  { label: '已关闭', value: '40' },
+  { label: '退款中', value: '50' },
+  { label: '已退款', value: '60' }
+]
+
+const priceDiffPushStatusOptions = [
+  { label: '未推送', value: 'UNPUSHED' },
+  { label: '已推送', value: 'PUSHED' }
+]
+
+const priceDiffStatusShortcutOptions = [
+  { label: '全部差价', value: 'ALL' },
+  ...priceDiffPayStatusOptions
+]
+const currentStatusShortcutOptions = computed(() =>
+  isOrderPriceDiffPage.value ? priceDiffStatusShortcutOptions : statusShortcutOptions
+)
+const statusShortcutLabel = computed(() => (isOrderPriceDiffPage.value ? '支付状态' : '快捷状态'))
+
+const orderStatusAliasMap: Record<string, string> = {
+  '10': 'WAITING_CONFIRM',
+  '20': 'TENTATIVE',
+  '30': 'WAITING_CONFIRM',
+  '40': 'WAITING_CONFIRM',
+  '50': 'PRICE_ADJUST_PENDING',
+  '60': 'CONFIRMED',
+  '70': 'BOARDING',
+  '80': 'COMPLETED',
+  '90': 'CANCELLED',
+  '100': 'REFUNDED',
+  '110': 'REFUNDED',
+  '120': 'PRICE_DIFF_TIMEOUT_CLOSED',
+  WAITING_CUSTOMER_CONFIRM: 'WAITING_CONFIRM',
+  TENTATIVE_SUCCESS: 'TENTATIVE',
+  PRICE_DIFF_PENDING: 'PRICE_ADJUST_PENDING',
+  TRAVELING: 'BOARDING',
+  PRICE_DIFF_CLOSED: 'PRICE_DIFF_TIMEOUT_CLOSED',
+  TIMEOUT_CLOSED: 'PRICE_DIFF_TIMEOUT_CLOSED'
+}
+
+const normalizeOrderStatusValue = (status: unknown) => {
+  const key = String(status ?? '')
+  return orderStatusAliasMap[key] || key
+}
+
 const orderStatusMeta: Record<string, StatusMeta> = {
-  10: { label: '待客服确认', type: 'info' },
-  20: { label: '等待确认', type: 'primary' },
-  30: { label: '用户申请变更', type: 'warning' },
-  40: { label: '变更处理中', type: 'warning' },
-  50: { label: '待补差支付', type: 'danger' },
-  60: { label: '已确认', type: 'success' },
-  70: { label: '出行中', type: 'primary' },
-  80: { label: '已完成', type: 'success' },
-  90: { label: '已取消', type: 'info' },
-  100: { label: '退款中', type: 'warning' },
-  110: { label: '已退款', type: 'success' }
+  PENDING_PAYMENT: { label: '待支付', type: 'info' },
+  TENTATIVE: { label: '暂定成功', type: 'primary' },
+  WAITING_CONFIRM: { label: '待客服确认', type: 'warning' },
+  PRICE_ADJUST_PENDING: { label: '待补差价', type: 'danger' },
+  CONFIRMED: { label: '已确认', type: 'success' },
+  BOARDING: { label: '出发登船', type: 'primary' },
+  COMPLETED: { label: '订单完成', type: 'success' },
+  CANCELLED: { label: '已取消', type: 'info' },
+  REFUNDED: { label: '已退款', type: 'success' },
+  PRICE_DIFF_TIMEOUT_CLOSED: { label: '差价超时关闭', type: 'danger' }
 }
 
 const paymentStatusMeta: Record<string, StatusMeta> = {
@@ -952,64 +1682,10 @@ const servicePhaseOptions = [
   { label: '出发登船', value: 'BOARDING' }
 ]
 
-const workflowSteps: Array<{
-  key: WorkflowStepKey
-  title: string
-  copy: string
-  icon: string
-  className: string
-}> = [
-  {
-    key: 'reminder',
-    title: '出发前15日提醒',
-    copy: '自动筛选暂定成功订单进入待客服确认列表',
-    icon: 'ep:alarm-clock',
-    className: 'orange'
-  },
-  {
-    key: 'confirm',
-    title: '客服确认记录',
-    copy: '电话联系后记录如期出行、不出行或未联系到',
-    icon: 'ep:phone',
-    className: 'blue'
-  },
-  {
-    key: 'change',
-    title: '更换日期/航线',
-    copy: '不出行时协助改期并重新计算价格',
-    icon: 'ep:calendar',
-    className: 'green'
-  },
-  {
-    key: 'priceDiff',
-    title: '舱型差价确认',
-    copy: '录入差价金额，生成差价订单并通知用户',
-    icon: 'ep:money',
-    className: 'red'
-  },
-  {
-    key: 'noDiff',
-    title: '不补差价处理',
-    copy: '超时关闭、手动降级或取消订单并通知用户',
-    icon: 'ep:warning',
-    className: 'orange'
-  },
-  {
-    key: 'boarding',
-    title: '出发登船状态',
-    copy: '推送集合地点、集合时间和所需证件',
-    icon: 'ep:ship',
-    className: 'blue'
-  }
-]
-
-const visibleWorkflowSteps = computed(() =>
-  workflowSteps.filter((step) => currentOrderBusiness.value.workflowStepKeys.includes(step.key))
-)
-
 const statusMeta = (status: unknown, map: Record<string, StatusMeta>): StatusMeta => {
   if (status === undefined || status === null || status === '') return { label: '-', type: 'info' }
-  return map[String(status)] || { label: String(status), type: 'info' }
+  const key = String(status)
+  return map[key] || map[normalizeOrderStatusValue(status)] || { label: key, type: 'info' }
 }
 
 const formatMoney = (value?: number | string | null) => {
@@ -1019,26 +1695,57 @@ const formatMoney = (value?: number | string | null) => {
   return `¥${(amount / 100).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 }
 
+const memberCardDeductionAmount = (row?: Row) => {
+  if (!row) return undefined
+  return Number(row.memberDiscountAmount || 0)
+}
+
+const orderPaymentAmount = (row?: Row) => {
+  if (!row) return undefined
+  const total = Number(row.totalAmount || 0)
+  const deduction = memberCardDeductionAmount(row) || 0
+  return Math.max(total - deduction, 0)
+}
+const refundableAmount = (row?: Row) => Math.max(Number(orderPaymentAmount(row) || 0) - Number(row?.refundAmount || 0), 0)
+const canApplyPartialRefund = (row?: Row) => {
+  const status = normalizeOrderStatusValue(row?.status)
+  return Boolean(row?.id) && !isMemberOrder(row) && !['CANCELLED', 'REFUNDED'].includes(status) && refundableAmount(row) > 0
+}
+const centToYuan = (value?: number | string | null) =>
+  value === undefined || value === null || value === '' || Number.isNaN(Number(value))
+    ? undefined
+    : Number((Number(value) / 100).toFixed(2))
+
+const contactResultText = (value?: string) =>
+  ({ CONNECTED: '已接通', NO_ANSWER: '未联系到' })[value || ''] || value || '-'
+
 const formatDate = (value?: string | number | Date | null, pattern = 'YYYY-MM-DD HH:mm') => {
   if (!value) return '-'
   const date = dayjs(value)
   return date.isValid() ? date.format(pattern) : '-'
 }
 
-const boardingInfo = (row?: Row) => row?.boardingInfo || row?.boardingNotice || {}
 
-const formatDocuments = (value?: string | string[] | null) => {
-  if (Array.isArray(value)) return value.filter(Boolean).join('、') || '-'
-  return value || '-'
-}
+const passengerName = (row: Row) => row.nameSnapshot || row.name || '-'
+
+const passengerCertificateType = (row: Row) =>
+  row.certificateTypeSnapshot || row.certificateTypeName || row.certificateType || '-'
+
+const paymentNo = (row: Row) => row.paymentNo || row.payNo || '-'
+
+const paymentChannel = (row: Row) =>
+  row.payChannel || row.channel || (Number(row.amount || 0) > 0 ? '微信支付' : '-')
+
+const paymentTime = (row: Row) => row.paidTime || row.payTime
 
 const serviceReminderText = (row?: Row) => {
-  if (!row?.departureDate) return Number(row?.status) === 10 ? '待客服确认列表' : '-'
+  const status = normalizeOrderStatusValue(row?.status)
+  if (!row?.departureDate) return status === 'WAITING_CONFIRM' ? '待客服确认列表' : '-'
   const departure = dayjs(row.departureDate)
-  if (!departure.isValid()) return Number(row?.status) === 10 ? '待客服确认列表' : '-'
+  if (!departure.isValid()) return status === 'WAITING_CONFIRM' ? '待客服确认列表' : '-'
   const days = departure.startOf('day').diff(dayjs().startOf('day'), 'day')
-  if (days >= 0 && days <= 15) return `出发前${days}日提醒`
-  if (Number(row.status) === 10) return '待客服确认列表'
+  if (days >= 0 && days <= 15) return `待出发${days}天`
+  if (status === 'WAITING_CONFIRM') return '待客服确认列表'
   return days > 15 ? `距出发${days}日` : '已过出发日'
 }
 
@@ -1050,10 +1757,55 @@ const isInConfirmWindow = (row?: Row) => {
   return days >= 0 && days <= 15
 }
 
+const formatDateTime = (value?: string | number | Date | null) =>
+  value ? formatDate(value, 'YYYY-MM-DD HH:mm') : '-'
+
+const latestListTime = (items?: Row[]) =>
+  Array.isArray(items) && items.length ? items[items.length - 1]?.createTime : undefined
+
+const completedStatusLogTime = (items?: Row[]) => {
+  const candidates = (Array.isArray(items) ? items : [])
+    .filter((item) => normalizeOrderStatusValue(item.afterStatus) === 'COMPLETED')
+    .map((item) => item.createTime)
+    .filter(Boolean)
+
+  return candidates.sort((a, b) => dayjs(b).valueOf() - dayjs(a).valueOf())[0]
+}
+
+const lastOperationTime = (row: Row) => {
+  const candidates = [
+    row.lastOperationTime,
+    row.updateTime,
+    latestListTime(row.statusLogs),
+    latestListTime(row.communicationLogs),
+    row.serviceConfirmTime,
+    row.createTime
+  ].filter(Boolean)
+
+  return candidates.sort((a, b) => dayjs(b).valueOf() - dayjs(a).valueOf())[0]
+}
+
+const completionTime = (row: Row) => {
+  const isCompleted = normalizeOrderStatusValue(row.status) === 'COMPLETED'
+  const candidates = [
+    row.completeTime,
+    row.completedTime,
+    row.finishTime,
+    row.finishedTime,
+    row.completedAt,
+    row.finishAt,
+    completedStatusLogTime(row.statusLogs),
+    isCompleted ? row.lastOperationTime : undefined,
+    isCompleted ? row.updateTime : undefined
+  ].filter(Boolean)
+
+  return candidates[0]
+}
 const yuanToCent = (value?: number | null) =>
   value === undefined || value === null || Number.isNaN(Number(value))
     ? undefined
     : Math.round(Number(value) * 100)
+
 
 const removeEmpty = (data: Row) =>
   Object.entries(data).reduce((result, [key, value]) => {
@@ -1068,16 +1820,26 @@ const queryFormRef = ref<FormInstance>()
 const queryParams = reactive({
   pageNo: 1,
   pageSize: 10,
-  orderType: 'CRUISE_ORDER',
+  orderType: undefined as string | undefined,
   orderNo: undefined as string | undefined,
   userId: undefined as number | undefined,
-  status: undefined as number | undefined,
+  status: undefined as string | undefined,
+  statusScope: undefined as string | undefined,
   createTime: [] as string[],
+  lastOperationTime: [] as string[],
+  priceDiffExpireTime: [] as string[],
+  priceDiffPayStatus: undefined as string | undefined,
+  priceDiffPushStatus: undefined as string | undefined,
+  priceDiffAmountMinYuan: undefined as number | undefined,
+  priceDiffAmountMaxYuan: undefined as number | undefined,
+  refundAmountMinYuan: undefined as number | undefined,
+  refundAmountMaxYuan: undefined as number | undefined,
   servicePhase: undefined as string | undefined,
-  agentId: undefined as number | undefined,
+  agentId: undefined as number | string | undefined,
   routeId: undefined as number | undefined,
   scheduleId: undefined as number | undefined
 })
+const activeStatusShortcut = ref('ALL')
 
 const orderPageDefaultQuery = computed(() => {
   return currentOrderBusiness.value.defaultQuery
@@ -1085,20 +1847,31 @@ const orderPageDefaultQuery = computed(() => {
 
 const applyOrderRouteDefaults = () => {
   queryParams.status = orderPageDefaultQuery.value.status
+  queryParams.statusScope = undefined
+  queryParams.priceDiffPayStatus = undefined
+  queryParams.priceDiffPushStatus = undefined
+  queryParams.priceDiffExpireTime = []
+  queryParams.priceDiffAmountMinYuan = undefined
+  queryParams.priceDiffAmountMaxYuan = undefined
+  queryParams.refundAmountMinYuan = undefined
+  queryParams.refundAmountMaxYuan = undefined
+  activeStatusShortcut.value = isOrderPriceDiffPage.value ? 'ALL' : queryParams.status || 'ALL'
   queryParams.servicePhase = orderPageDefaultQuery.value.servicePhase
+  if (isOrderPriceDiffPage.value) queryParams.orderType = undefined
 }
 
 const orderConfirmFallbackRows: Row[] = [
   {
     id: 9501,
     orderNo: 'CO202607070021',
+    orderType: 'CRUISE_ORDER',
     userId: 81001,
     userName: '陈若琳',
     mobile: '138****5621',
     routeId: 101,
     scheduleId: 201,
-    agentId: 301,
-    agentName: '华东渠道 A',
+    agentId: 801,
+    agentName: '代理商A',
     routeNameSnapshot: '上海出发日本五晚六日',
     shipNameSnapshot: '海洋星辰号',
     departurePortNameSnapshot: '上海吴淞口',
@@ -1107,12 +1880,16 @@ const orderConfirmFallbackRows: Row[] = [
     returnDate: '2026-07-23',
     cabinNameSnapshot: '海景阳台双人舱',
     passengerCount: 2,
-    totalAmount: 1059800,
-    paidAmount: 1059800,
+    totalAmount: 0,
+    paidAmount: 0,
     refundAmount: 0,
     priceAdjustAmount: 0,
-    status: 10,
+    memberDiscountAmount: 0,
+    priceAdjustPaidAmount: 0,
+    status: 'TENTATIVE',
     createTime: '2026-07-07 09:18:11',
+    updateTime: '2026-07-07 10:10:00',
+    lastOperationTime: '2026-07-07 10:10:00',
     serviceConfirmTime: '',
     serviceRemark: '前端演示数据：用户已上传护照首页，待客服确认名单。',
     remark: '出发前15日待确认订单',
@@ -1136,7 +1913,7 @@ const orderConfirmFallbackRows: Row[] = [
       {
         id: 1,
         payNo: 'PAY202607070001',
-        amount: 1059800,
+        amount: 0,
         status: 30,
         payTime: '2026-07-07 09:21:30'
       }
@@ -1157,22 +1934,17 @@ const orderConfirmFallbackRows: Row[] = [
       {
         id: 1,
         contactType: 'PHONE',
-        contactResult: 'FOLLOW_UP',
+        contactResult: 'CONNECTED',
         operatorName: '客服小周',
         content: '已提醒用户补充同行人证件信息。',
         createTime: '2026-07-07 10:10:00'
       }
     ],
-    boardingInfo: {
-      boardingPlace: '上海吴淞口国际邮轮港 2 号门',
-      boardingTime: '2026-07-18 11:00:00',
-      requiredDocuments: ['身份证', '护照', '订单确认短信']
-    },
     statusLogs: [
       {
         id: 1,
-        beforeStatus: 20,
-        afterStatus: 10,
+        beforeStatus: 'TENTATIVE',
+        afterStatus: 'WAITING_CONFIRM',
         operatorName: '系统定时触发',
         remark: '进入出发前15日待确认订单列表'
       }
@@ -1181,96 +1953,80 @@ const orderConfirmFallbackRows: Row[] = [
   {
     id: 9502,
     orderNo: 'CO202607050079',
+    orderType: 'MEMBER_ORDER',
     userId: 81002,
     userName: '林嘉明',
     mobile: '139****8472',
-    routeId: 102,
-    scheduleId: 202,
+    routeId: 0,
+    scheduleId: 0,
     agentId: 0,
-    agentName: '直营',
-    routeNameSnapshot: '天津出发韩国济州四晚五日',
-    shipNameSnapshot: '渤海梦想号',
-    departurePortNameSnapshot: '天津国际邮轮母港',
-    destinationNameSnapshot: '济州',
-    departureDate: '2026-07-20',
-    returnDate: '2026-07-24',
-    cabinNameSnapshot: '内舱双人房',
-    passengerCount: 3,
-    totalAmount: 809700,
-    paidAmount: 809700,
+    agentName: '无',
+    memberPlanName: '家庭畅游季卡',
+    routeNameSnapshot: '-',
+    shipNameSnapshot: '-',
+    departurePortNameSnapshot: '-',
+    destinationNameSnapshot: '-',
+    departureDate: '',
+    returnDate: '',
+    cabinNameSnapshot: '-',
+    passengerCount: 0,
+    totalAmount: 1000000,
+    paidAmount: 1000000,
     refundAmount: 0,
-    priceAdjustAmount: 12000,
-    status: 50,
+    priceAdjustAmount: 0,
+    memberDiscountAmount: 0,
+    priceAdjustPaidAmount: 0,
+    status: 'COMPLETED',
     createTime: '2026-07-05 14:22:30',
-    serviceConfirmTime: '2026-07-07 11:02:00',
-    serviceRemark: '儿童年龄信息待确认，已生成差价订单。',
-    remark: '差价录入后待用户支付',
-    passengers: [
-      {
-        id: 3,
-        name: '林嘉明',
-        mobile: '139****8472',
-        certificateNo: 'P G22334455',
-        ageType: '成人'
-      },
-      {
-        id: 4,
-        name: '林一诺',
-        mobile: '139****8472',
-        certificateNo: 'P G99887766',
-        ageType: '儿童'
-      }
-    ],
+    updateTime: '2026-07-05 14:29:12',
+    lastOperationTime: '2026-07-05 14:29:12',
+    serviceConfirmTime: '2026-07-05 14:29:12',
+    serviceRemark: '用户订购家庭畅游季卡，储值卡余额已入账。',
+    remark: '储值卡订购订单',
+    passengers: [],
     payments: [
       {
         id: 2,
         payNo: 'PAY202607050011',
-        amount: 809700,
+        amount: 1000000,
         status: 30,
         payTime: '2026-07-05 14:29:12'
       }
     ],
-    priceAdjustOrders: [
-      {
-        id: 1,
-        adjustNo: 'PD202607070001',
-        amount: 12000,
-        status: 10,
-        expireTime: '2026-07-08 20:00:00'
-      }
-    ],
+    priceAdjustOrders: [],
     changeRequests: [],
     communicationLogs: [
       {
         id: 2,
         contactType: 'WECHAT',
-        contactResult: 'FOLLOW_UP',
+        contactResult: 'CONNECTED',
         operatorName: '客服小林',
-        content: '已说明儿童补差原因，等待用户确认。',
-        createTime: '2026-07-07 11:02:00'
+        content: '储值卡余额已入账。',
+        createTime: '2026-07-05 14:29:12'
       }
     ],
-    boardingInfo: {},
     statusLogs: [
       {
         id: 2,
-        beforeStatus: 10,
-        afterStatus: 50,
-        operatorName: '客服小林',
-        remark: '差价录入，待用户补差支付'
+        beforeStatus: 'PENDING_PAYMENT',
+        afterStatus: 'COMPLETED',
+        operatorName: '支付系统',
+        remark: '储值卡订单支付成功，余额入账',
+        createTime: '2026-07-05 14:29:12'
       }
     ]
   },
   {
     id: 9503,
     orderNo: 'CO202607030112',
+    orderType: 'CRUISE_ORDER',
     userId: 81003,
     userName: '王诗涵',
     mobile: '137****7309',
     routeId: 101,
     scheduleId: 203,
-    agentId: 302,
-    agentName: '亲子旅行社',
+    agentId: 803,
+    agentName: '代理商C',
     routeNameSnapshot: '上海出发日本五晚六日',
     shipNameSnapshot: '海洋星辰号',
     departurePortNameSnapshot: '上海吴淞口',
@@ -1283,8 +2039,12 @@ const orderConfirmFallbackRows: Row[] = [
     paidAmount: 3599600,
     refundAmount: 0,
     priceAdjustAmount: 0,
-    status: 60,
+    memberDiscountAmount: 50000,
+    priceAdjustPaidAmount: 3549600,
+    status: 'CONFIRMED',
     createTime: '2026-07-03 11:04:56',
+    updateTime: '2026-07-07 15:22:00',
+    lastOperationTime: '2026-07-07 15:22:00',
     serviceConfirmTime: '2026-07-07 15:22:00',
     serviceRemark: '用户确认如期出行。',
     remark: '已完成客服确认',
@@ -1312,22 +2072,17 @@ const orderConfirmFallbackRows: Row[] = [
       {
         id: 3,
         contactType: 'PHONE',
-        contactResult: 'CONFIRMED',
+        contactResult: 'CONNECTED',
         operatorName: '客服小陈',
-        content: '用户确认如期出行，后续等待登船通知。',
+        content: '用户确认如期出行，后续可更新为出发登船状态。',
         createTime: '2026-07-07 15:22:00'
       }
     ],
-    boardingInfo: {
-      boardingPlace: '上海吴淞口国际邮轮港 1 号门',
-      boardingTime: '2026-09-03 10:30:00',
-      requiredDocuments: ['身份证', '护照']
-    },
     statusLogs: [
       {
         id: 3,
-        beforeStatus: 10,
-        afterStatus: 60,
+        beforeStatus: 'WAITING_CONFIRM',
+        afterStatus: 'CONFIRMED',
         operatorName: '客服小陈',
         remark: '客服确认如期出行'
       }
@@ -1347,18 +2102,45 @@ const findFallbackOrder = (id?: number) =>
 
 const matchesServicePhase = (row: Row, servicePhase?: string) => {
   if (!servicePhase) return true
+  const status = normalizeOrderStatusValue(row.status)
   if (servicePhase === 'PRICE_DIFF') {
-    return Number(row.status) === 50 || Number(row.priceAdjustAmount || 0) > 0
+    return hasPriceDiffOrderNo(row)
   }
   if (servicePhase === 'WAIT_CONFIRM') {
-    return [10, 20, 30, 40].includes(Number(row.status))
+    return ['TENTATIVE', 'WAITING_CONFIRM'].includes(status)
   }
   if (servicePhase === 'CHANGE_ROUTE') {
     return (row.changeRequests || []).some((item: Row) => [10, 20].includes(Number(item.status)))
   }
   if (servicePhase === 'BOARDING') {
-    return Number(row.status) >= 60 && Number(row.status) < 90
+    return ['CONFIRMED', 'BOARDING', 'COMPLETED'].includes(status)
   }
+  return true
+}
+
+const isWithinDateRange = (value: unknown, range?: string[]) => {
+  if (!Array.isArray(range) || range.length !== 2) return true
+  if (!value) return false
+  const time = dayjs(value)
+  const start = dayjs(range[0])
+  const end = dayjs(range[1])
+  if (!time.isValid() || !start.isValid() || !end.isValid()) return true
+  return (time.isAfter(start) || time.isSame(start)) && (time.isBefore(end) || time.isSame(end))
+}
+
+const matchesStatusValue = (rowStatus: unknown, queryStatus: unknown) => {
+  if (queryStatus === undefined || queryStatus === null || queryStatus === '') return true
+  const normalized = normalizeOrderStatusValue(rowStatus)
+  if (Array.isArray(queryStatus)) return queryStatus.includes(normalized)
+  return normalized === normalizeOrderStatusValue(queryStatus)
+}
+
+const hasRangeValue = (value: unknown) => value !== undefined && value !== null && value !== ''
+const isWithinCentRange = (value: unknown, minCent?: number, maxCent?: number) => {
+  if (!hasRangeValue(minCent) && !hasRangeValue(maxCent)) return true
+  const amount = Number(value || 0)
+  if (minCent !== undefined && amount < minCent) return false
+  if (maxCent !== undefined && amount > maxCent) return false
   return true
 }
 
@@ -1366,14 +2148,54 @@ const loadFallbackOrders = () => {
   usingFallbackOrders.value = true
   const params = buildQueryParams()
   const rows = orderConfirmFallbackRows.filter((row) => {
+    const inOrderType = !params.orderType || row.orderType === params.orderType
     const inOrderNo = !params.orderNo || String(row.orderNo).includes(String(params.orderNo))
     const inUserId = !params.userId || Number(row.userId) === Number(params.userId)
-    const inStatus = !params.status || Number(row.status) === Number(params.status)
-    const inAgent = !params.agentId || Number(row.agentId) === Number(params.agentId)
+    const inStatus = matchesStatusValue(row.status, params.status)
+    const inAgent =
+      params.agentId === undefined ||
+      params.agentId === null ||
+      params.agentId === '' ||
+      Number(row.agentId) === Number(params.agentId)
     const inRoute = !params.routeId || Number(row.routeId) === Number(params.routeId)
     const inSchedule = !params.scheduleId || Number(row.scheduleId) === Number(params.scheduleId)
+    const inCreateTime = isWithinDateRange(row.createTime, params.createTime)
+    const inLastOperationTime = isWithinDateRange(lastOperationTime(row), params.lastOperationTime)
+    const inPriceDiffExpireTime = isWithinDateRange(priceDiffExpireTime(row), params.priceDiffExpireTime)
+    const inPriceDiffPayStatus =
+      !params.priceDiffPayStatus || priceDiffPaymentStatusValue(row) === String(params.priceDiffPayStatus)
+    const inPriceDiffPushStatus =
+      !params.priceDiffPushStatus || priceDiffPushStatusValue(row) === params.priceDiffPushStatus
+    const inPriceDiffAmount = isWithinCentRange(
+      priceDiffAmount(row),
+      params.priceDiffAmountMin,
+      params.priceDiffAmountMax
+    )
+    const inRefundAmount = isWithinCentRange(
+      row.refundAmount,
+      params.refundAmountMin,
+      params.refundAmountMax
+    )
     const inServicePhase = matchesServicePhase(row, params.servicePhase)
-    return inOrderNo && inUserId && inStatus && inAgent && inRoute && inSchedule && inServicePhase
+    const inPriceDiffOrderNo = !isOrderPriceDiffPage.value || hasPriceDiffOrderNo(row)
+    return (
+      inOrderType &&
+      inOrderNo &&
+      inUserId &&
+      inStatus &&
+      inAgent &&
+      inRoute &&
+      inSchedule &&
+      inCreateTime &&
+      inLastOperationTime &&
+      inPriceDiffExpireTime &&
+      inPriceDiffPayStatus &&
+      inPriceDiffPushStatus &&
+      inPriceDiffAmount &&
+      inRefundAmount &&
+      inServicePhase &&
+      inPriceDiffOrderNo
+    )
   })
   total.value = rows.length
   const start = (queryParams.pageNo - 1) * queryParams.pageSize
@@ -1392,28 +2214,6 @@ const updateFallbackOrder = (id: number, updater: (row: Row) => void) => {
   syncCurrentFallbackDetail(id)
 }
 
-const metricItems = computed(() => [
-  { label: '当前页订单', value: `${list.value.length} 单`, icon: 'ep:tickets', className: 'blue' },
-  {
-    label: '待客服处理',
-    value: `${list.value.filter((row) => [10, 20, 30, 40].includes(Number(row.status))).length} 单`,
-    icon: 'ep:service',
-    className: 'orange'
-  },
-  {
-    label: '待补差',
-    value: `${list.value.filter((row) => Number(row.status) === 50).length} 单`,
-    icon: 'ep:money',
-    className: 'red'
-  },
-  {
-    label: '当前页金额',
-    value: formatMoney(list.value.reduce((sum, row) => sum + Number(row.totalAmount || 0), 0)),
-    icon: 'ep:data-line',
-    className: 'green'
-  }
-])
-
 const buildQueryParams = () => {
   const params: Row = {
     pageNo: queryParams.pageNo,
@@ -1421,13 +2221,25 @@ const buildQueryParams = () => {
     orderType: queryParams.orderType,
     orderNo: queryParams.orderNo,
     userId: queryParams.userId,
-    status: queryParams.status,
+    status: queryParams.statusScope === 'ABNORMAL' ? abnormalOrderStatuses : queryParams.status,
     servicePhase: queryParams.servicePhase,
     agentId: queryParams.agentId,
     routeId: queryParams.routeId,
-    scheduleId: queryParams.scheduleId
+    scheduleId: queryParams.scheduleId,
+    priceDiffPayStatus: queryParams.priceDiffPayStatus,
+    priceDiffPushStatus: queryParams.priceDiffPushStatus
   }
   if (queryParams.createTime?.length === 2) params.createTime = queryParams.createTime
+  if (queryParams.lastOperationTime?.length === 2) params.lastOperationTime = queryParams.lastOperationTime
+  if (queryParams.priceDiffExpireTime?.length === 2) params.priceDiffExpireTime = queryParams.priceDiffExpireTime
+  const priceDiffAmountMin = yuanToCent(queryParams.priceDiffAmountMinYuan)
+  const priceDiffAmountMax = yuanToCent(queryParams.priceDiffAmountMaxYuan)
+  const refundAmountMin = yuanToCent(queryParams.refundAmountMinYuan)
+  const refundAmountMax = yuanToCent(queryParams.refundAmountMaxYuan)
+  if (priceDiffAmountMin !== undefined) params.priceDiffAmountMin = priceDiffAmountMin
+  if (priceDiffAmountMax !== undefined) params.priceDiffAmountMax = priceDiffAmountMax
+  if (refundAmountMin !== undefined) params.refundAmountMin = refundAmountMin
+  if (refundAmountMax !== undefined) params.refundAmountMax = refundAmountMax
   return removeEmpty(params)
 }
 
@@ -1436,8 +2248,10 @@ const getList = async () => {
   try {
     const data = await CruiseOrderApi.getPage(buildQueryParams() as any)
     usingFallbackOrders.value = false
-    list.value = data?.list || []
-    total.value = Number(data?.total || 0)
+    const rows = data?.list || []
+    const visibleRows = isOrderPriceDiffPage.value ? rows.filter((row: Row) => hasPriceDiffOrderNo(row)) : rows
+    list.value = visibleRows
+    total.value = isOrderPriceDiffPage.value ? visibleRows.length : Number(data?.total || 0)
   } catch {
     loadFallbackOrders()
     if (!fallbackNoticeShown.value) {
@@ -1455,12 +2269,53 @@ const handleQuery = () => {
   getList()
 }
 
+const handleStatusShortcutChange = (value: string | number | boolean | undefined) => {
+  queryParams.pageNo = 1
+  const key = String(value || 'ALL')
+  if (isOrderPriceDiffPage.value) {
+    queryParams.priceDiffPayStatus = key === 'ALL' ? undefined : key
+    getList()
+    return
+  }
+  if (key === 'ALL') {
+    queryParams.status = undefined
+    queryParams.statusScope = undefined
+  } else if (key === 'ABNORMAL') {
+    queryParams.status = undefined
+    queryParams.statusScope = 'ABNORMAL'
+  } else {
+    queryParams.status = key
+    queryParams.statusScope = undefined
+  }
+  getList()
+}
+
+const handleStatusSelectChange = () => {
+  queryParams.statusScope = undefined
+  activeStatusShortcut.value = queryParams.status || 'ALL'
+  handleQuery()
+}
+
+const handlePriceDiffPayStatusChange = () => {
+  activeStatusShortcut.value = queryParams.priceDiffPayStatus || 'ALL'
+  handleQuery()
+}
+
 const resetQuery = () => {
   queryFormRef.value?.resetFields()
   queryParams.pageNo = 1
   queryParams.pageSize = 10
-  queryParams.orderType = 'CRUISE_ORDER'
+  queryParams.orderType = undefined
+  queryParams.statusScope = undefined
   queryParams.createTime = []
+  queryParams.lastOperationTime = []
+  queryParams.priceDiffExpireTime = []
+  queryParams.priceDiffPayStatus = undefined
+  queryParams.priceDiffPushStatus = undefined
+  queryParams.priceDiffAmountMinYuan = undefined
+  queryParams.priceDiffAmountMaxYuan = undefined
+  queryParams.refundAmountMinYuan = undefined
+  queryParams.refundAmountMaxYuan = undefined
   queryParams.agentId = undefined
   queryParams.routeId = undefined
   queryParams.scheduleId = undefined
@@ -1494,7 +2349,7 @@ const fetchDetail = async (row: Row) => {
 
 const openDetail = async (row: Row) => {
   currentDetail.value = row
-  detailTab.value = 'passengers'
+  detailTab.value = isMemberOrder(row) ? 'payments' : 'passengers'
   detailVisible.value = true
   await fetchDetail(row)
 }
@@ -1564,6 +2419,196 @@ const pushFallbackCommunicationLog = (row: Row, data: Row) => {
   ]
 }
 
+const addPriceDiffVisible = ref(false)
+const addPriceDiffFormRef = ref<FormInstance>()
+const addPriceDiffMatchedOrder = ref<Row | undefined>()
+const addPriceDiffMatchLoading = ref(false)
+const addPriceDiffMatchMessage = ref('')
+const addPriceDiffForm = reactive({
+  orderNo: '',
+  targetRouteSnapshot: '',
+  targetDepartureDate: undefined as string | undefined,
+  targetCabinSnapshot: '',
+  priceDiffAmountYuan: undefined as number | undefined,
+  priceDiffExpireTime: undefined as string | undefined,
+  operatorName: '',
+  remark: ''
+})
+const addPriceDiffRules: FormRules = {
+  orderNo: [{ required: true, message: '请输入订单号', trigger: 'blur' }],
+  targetRouteSnapshot: [{ required: true, message: '请输入修改后目标航线', trigger: 'blur' }],
+  targetDepartureDate: [{ required: true, message: '请选择修改后出发日期', trigger: 'change' }],
+  targetCabinSnapshot: [{ required: true, message: '请输入修改后仓型', trigger: 'blur' }],
+  priceDiffAmountYuan: [{ required: true, message: '请输入差价金额', trigger: 'blur' }],
+  priceDiffExpireTime: [{ required: true, message: '请选择支付截止时间', trigger: 'change' }],
+  operatorName: [{ required: true, message: '请输入操作人', trigger: 'blur' }],
+  remark: [{ required: true, message: '请输入备注', trigger: 'blur' }]
+}
+const addPriceDiffAmount = computed(() => yuanToCent(addPriceDiffForm.priceDiffAmountYuan) || 0)
+const addPriceDiffModifiedAmount = computed(() =>
+  addPriceDiffMatchedOrder.value
+    ? Number(addPriceDiffMatchedOrder.value.totalAmount || 0) + addPriceDiffAmount.value
+    : undefined
+)
+const addPriceDiffModifiedAmountText = computed(() =>
+  addPriceDiffModifiedAmount.value === undefined ? '-' : formatMoney(addPriceDiffModifiedAmount.value)
+)
+
+const resetAddPriceDiffMatch = () => {
+  addPriceDiffMatchedOrder.value = undefined
+  addPriceDiffMatchMessage.value = ''
+  addPriceDiffForm.targetRouteSnapshot = ''
+  addPriceDiffForm.targetDepartureDate = undefined
+  addPriceDiffForm.targetCabinSnapshot = ''
+}
+
+const openAddPriceDiffOrder = () => {
+  addPriceDiffForm.orderNo = ''
+  addPriceDiffForm.targetRouteSnapshot = ''
+  addPriceDiffForm.targetDepartureDate = undefined
+  addPriceDiffForm.targetCabinSnapshot = ''
+  addPriceDiffForm.priceDiffAmountYuan = undefined
+  addPriceDiffForm.priceDiffExpireTime = undefined
+  addPriceDiffForm.operatorName = ''
+  addPriceDiffForm.remark = ''
+  resetAddPriceDiffMatch()
+  addPriceDiffVisible.value = true
+  nextTick(() => addPriceDiffFormRef.value?.clearValidate())
+}
+
+const fillAddPriceDiffMatchedOrder = (order: Row) => {
+  addPriceDiffMatchedOrder.value = order
+  addPriceDiffForm.targetRouteSnapshot = order.routeNameSnapshot || order.routeName || ''
+  addPriceDiffForm.targetDepartureDate = order.departureDate || undefined
+  addPriceDiffForm.targetCabinSnapshot = order.cabinNameSnapshot || order.cabinTypeName || ''
+  addPriceDiffMatchMessage.value = `已匹配订单 ${order.orderNo}`
+}
+
+const findAddPriceDiffOrderByNo = async (orderNo: string) => {
+  const exactOrderNo = orderNo.trim()
+  if (!exactOrderNo) return undefined
+  const localMatch = orderConfirmFallbackRows.find((row) => String(row.orderNo || '') === exactOrderNo)
+  if (usingFallbackOrders.value) return localMatch
+  try {
+    const data = await CruiseOrderApi.getPage({ pageNo: 1, pageSize: 100, orderNo: exactOrderNo } as any)
+    const rows = Array.isArray(data) ? data : data?.list || []
+    return rows.find((row: Row) => String(row.orderNo || '') === exactOrderNo) || localMatch
+  } catch {
+    return localMatch
+  }
+}
+
+const matchAddPriceDiffOrder = async () => {
+  const exactOrderNo = addPriceDiffForm.orderNo.trim()
+  if (!exactOrderNo) {
+    resetAddPriceDiffMatch()
+    addPriceDiffMatchMessage.value = '请输入订单号后再匹配'
+    return undefined
+  }
+  addPriceDiffMatchLoading.value = true
+  try {
+    const order = await findAddPriceDiffOrderByNo(exactOrderNo)
+    if (!order) {
+      resetAddPriceDiffMatch()
+      addPriceDiffMatchMessage.value = '未匹配到该订单号，不能生成差价订单'
+      return undefined
+    }
+    if (isMemberOrder(order)) {
+      resetAddPriceDiffMatch()
+      addPriceDiffMatchMessage.value = '储值卡订单不能生成差价订单'
+      return undefined
+    }
+    fillAddPriceDiffMatchedOrder(order)
+    return order
+  } finally {
+    addPriceDiffMatchLoading.value = false
+  }
+}
+
+const submitAddPriceDiffOrder = async () => {
+  await addPriceDiffFormRef.value?.validate()
+  let matched = addPriceDiffMatchedOrder.value
+  if (!matched || String(matched.orderNo || '') !== addPriceDiffForm.orderNo.trim()) {
+    matched = await matchAddPriceDiffOrder()
+  }
+  if (!matched?.id || String(matched.orderNo || '') !== addPriceDiffForm.orderNo.trim()) {
+    message.warning('请先输入正确订单号并匹配订单')
+    return
+  }
+  const priceDiffAmount = addPriceDiffAmount.value
+  if (priceDiffAmount <= 0) {
+    message.warning('差价金额需大于 0')
+    return
+  }
+  const modifiedAmount = Number(matched.totalAmount || 0) + priceDiffAmount
+  actionLoading.value = true
+  try {
+    if (usingFallbackOrders.value) {
+      updateFallbackOrder(matched.id, (row) => {
+        const beforeStatus = row.status
+        row.status = 'PRICE_ADJUST_PENDING'
+        row.priceAdjustAmount = priceDiffAmount
+        row.priceAdjustPaidAmount = 0
+        row.serviceConfirmTime = nowText()
+        row.serviceRemark = addPriceDiffForm.remark
+        row.priceAdjustOrders = [
+          ...(row.priceAdjustOrders || []),
+          {
+            id: Date.now(),
+            adjustNo: `PD${Date.now()}`,
+            createTime: nowText(),
+            originalRouteName: row.routeNameSnapshot,
+            targetRouteName: addPriceDiffForm.targetRouteSnapshot,
+            originalDepartureDate: row.departureDate,
+            targetDepartureDate: addPriceDiffForm.targetDepartureDate,
+            originalCabinName: row.cabinNameSnapshot,
+            targetCabinName: addPriceDiffForm.targetCabinSnapshot,
+            originalAmount: row.totalAmount,
+            modifiedAmount,
+            amount: priceDiffAmount,
+            remark: addPriceDiffForm.remark,
+            status: 10,
+            expireTime: addPriceDiffForm.priceDiffExpireTime
+          }
+        ]
+        pushFallbackCommunicationLog(row, {
+          contactType: 'SYSTEM',
+          contactResult: 'CONNECTED',
+          operatorName: addPriceDiffForm.operatorName,
+          content: `已根据订单号 ${row.orderNo} 新增差价订单 ${formatMoney(priceDiffAmount)}：${addPriceDiffForm.remark}`
+        })
+        pushFallbackStatusLog(row, beforeStatus, 'PRICE_ADJUST_PENDING', addPriceDiffForm.operatorName, '新增差价订单')
+      })
+    } else {
+      await CruiseOrderApi.serviceConfirm(
+        removeEmpty({
+          orderId: matched.id,
+          confirmType: 'PRICE_DIFF',
+          confirmResult: 'TRAVEL_AS_PLANNED',
+          hasPriceDiff: true,
+          priceDiffAmount,
+          priceDiffExpireTime: addPriceDiffForm.priceDiffExpireTime,
+          originalRouteSnapshot: matched.routeNameSnapshot,
+          targetRouteSnapshot: addPriceDiffForm.targetRouteSnapshot,
+          originalDepartureDate: matched.departureDate,
+          targetDepartureDate: addPriceDiffForm.targetDepartureDate,
+          originalCabinSnapshot: matched.cabinNameSnapshot,
+          targetCabinSnapshot: addPriceDiffForm.targetCabinSnapshot,
+          originalAmount: matched.totalAmount,
+          modifiedAmount,
+          result: '新增差价订单',
+          operatorName: addPriceDiffForm.operatorName,
+          remark: addPriceDiffForm.remark
+        })
+      )
+    }
+    message.success('差价订单已生成')
+    addPriceDiffVisible.value = false
+    await refreshAfterAction()
+  } finally {
+    actionLoading.value = false
+  }
+}
 const confirmVisible = ref(false)
 const confirmFormRef = ref<FormInstance>()
 const confirmForm = reactive({
@@ -1573,14 +2618,12 @@ const confirmForm = reactive({
   priceDiffAmountYuan: undefined as number | undefined,
   priceDiffExpireTime: undefined as string | undefined,
   result: '',
-  followUpTime: undefined as string | undefined,
   operatorName: '',
   remark: ''
 })
 const confirmRules = computed<FormRules>(() => ({
-  confirmType: [{ required: true, message: '请选择确认类型', trigger: 'change' }],
-  confirmResult: [{ required: true, message: '请选择确认结果', trigger: 'change' }],
-  result: [{ required: true, message: '请输入确认结果', trigger: 'blur' }],
+  operatorName: [{ required: true, message: '请输入操作人', trigger: 'blur' }],
+  remark: [{ required: true, message: '请输入备注', trigger: 'blur' }],
   priceDiffAmountYuan: confirmForm.hasPriceDiff
     ? [{ required: true, message: '请输入差价金额', trigger: 'blur' }]
     : []
@@ -1595,11 +2638,15 @@ const openConfirm = (row: Row | undefined, hasPriceDiff: boolean) => {
   confirmForm.priceDiffAmountYuan = undefined
   confirmForm.priceDiffExpireTime = undefined
   confirmForm.result = hasPriceDiff ? '生成差价订单并通知用户' : '用户确认如期出行，订单信息已确认'
-  confirmForm.followUpTime = undefined
   confirmForm.operatorName = ''
   confirmForm.remark = ''
   confirmVisible.value = true
   nextTick(() => confirmFormRef.value?.clearValidate())
+}
+
+const goCommunicationLog = () => {
+  confirmVisible.value = false
+  router.push('/cruise/customer-service/communication-log')
 }
 
 const submitConfirm = async () => {
@@ -1612,23 +2659,34 @@ const submitConfirm = async () => {
         const beforeStatus = row.status
         const nextStatus =
           confirmForm.confirmResult === 'NOT_TRAVELING'
-            ? 30
+            ? 'WAITING_CONFIRM'
             : confirmForm.hasPriceDiff
-              ? 50
+              ? 'PRICE_ADJUST_PENDING'
               : confirmForm.confirmResult === 'UNREACHABLE'
-                ? 10
-                : 60
+                ? 'WAITING_CONFIRM'
+                : 'CONFIRMED'
         row.status = nextStatus
         row.serviceConfirmTime = nowText()
         row.serviceRemark = confirmForm.result
         if (confirmForm.hasPriceDiff) {
           row.priceAdjustAmount = yuanToCent(confirmForm.priceDiffAmountYuan) || 0
+          row.priceAdjustPaidAmount = 0
           row.priceAdjustOrders = [
             ...(row.priceAdjustOrders || []),
             {
               id: Date.now(),
               adjustNo: `PD${Date.now()}`,
+              createTime: nowText(),
+              originalRouteName: row.routeNameSnapshot,
+              targetRouteName: row.routeNameSnapshot,
+              originalDepartureDate: row.departureDate,
+              targetDepartureDate: row.departureDate,
+              originalCabinName: row.cabinNameSnapshot,
+              targetCabinName: row.cabinNameSnapshot,
+              originalAmount: row.totalAmount,
+              modifiedAmount: Number(row.totalAmount || 0) + Number(row.priceAdjustAmount || 0),
               amount: row.priceAdjustAmount,
+              remark: confirmForm.remark || confirmForm.result,
               status: 10,
               expireTime: confirmForm.priceDiffExpireTime
             }
@@ -1636,7 +2694,7 @@ const submitConfirm = async () => {
         }
         pushFallbackCommunicationLog(row, {
           contactType: 'PHONE',
-          contactResult: confirmForm.confirmResult === 'UNREACHABLE' ? 'NO_ANSWER' : 'CONFIRMED',
+          contactResult: confirmForm.confirmResult === 'UNREACHABLE' ? 'NO_ANSWER' : 'CONNECTED',
           operatorName: confirmForm.operatorName,
           content: confirmForm.result
         })
@@ -1660,7 +2718,6 @@ const submitConfirm = async () => {
             : undefined,
           priceDiffExpireTime: confirmForm.priceDiffExpireTime,
           result: confirmForm.result,
-          followUpTime: confirmForm.followUpTime,
           operatorName: confirmForm.operatorName,
           remark: confirmForm.remark
         })
@@ -1678,13 +2735,21 @@ const changeVisible = ref(false)
 const changeFormRef = ref<FormInstance>()
 const changeForm = reactive({
   changeRequestId: undefined as number | undefined,
+  originalDepartureDate: undefined as string | undefined,
   targetDepartureDate: undefined as string | undefined,
   targetRouteSnapshot: '',
   targetCabinSnapshot: '',
   generateChangeOrder: true,
+  originalAmountYuan: undefined as number | undefined,
   afterAmountYuan: undefined as number | undefined,
+  priceDiffExpireTime: undefined as string | undefined,
   operatorUserId: undefined as number | undefined,
   remark: ''
+})
+const changePriceDiffAmountYuan = computed(() => {
+  const original = Number(changeForm.originalAmountYuan || 0)
+  const after = Number(changeForm.afterAmountYuan || 0)
+  return Number((after - original).toFixed(2))
 })
 const changeRules: FormRules = {
   changeRequestId: [{ required: true, message: '请选择变更申请', trigger: 'change' }],
@@ -1704,15 +2769,17 @@ const openChange = async (row: Row | undefined, request?: Row) => {
     return
   }
   changeForm.changeRequestId = candidate.id
-  changeForm.targetDepartureDate =
-    candidate.targetDepartureDate || formatDate(detail?.departureDate, 'YYYY-MM-DD')
+  changeForm.originalDepartureDate = formatDate(detail?.departureDate, 'YYYY-MM-DD')
+  changeForm.targetDepartureDate = candidate.targetDepartureDate || changeForm.originalDepartureDate
   changeForm.targetRouteSnapshot = candidate.targetRouteSnapshot || detail?.routeNameSnapshot || ''
   changeForm.targetCabinSnapshot = candidate.targetCabinSnapshot || detail?.cabinNameSnapshot || ''
   changeForm.generateChangeOrder = true
-  changeForm.afterAmountYuan =
+  changeForm.originalAmountYuan =
     typeof detail?.totalAmount === 'number'
       ? Number((detail.totalAmount / 100).toFixed(2))
       : undefined
+  changeForm.afterAmountYuan = changeForm.originalAmountYuan
+  changeForm.priceDiffExpireTime = candidate.priceDiffExpireTime || candidate.expireTime || undefined
   changeForm.operatorUserId = undefined
   changeForm.remark = candidate.reason || ''
   changeVisible.value = true
@@ -1726,11 +2793,12 @@ const submitChange = async () => {
     if (usingFallbackOrders.value && actionOrder.value?.id) {
       updateFallbackOrder(actionOrder.value.id, (row) => {
         const beforeStatus = row.status
-        row.status = 40
+        row.status = 'WAITING_CONFIRM'
         row.departureDate = changeForm.targetDepartureDate || row.departureDate
         row.routeNameSnapshot = changeForm.targetRouteSnapshot || row.routeNameSnapshot
         row.cabinNameSnapshot = changeForm.targetCabinSnapshot || row.cabinNameSnapshot
         row.totalAmount = yuanToCent(changeForm.afterAmountYuan) || row.totalAmount
+        row.priceAdjustAmount = yuanToCent(changePriceDiffAmountYuan.value) || 0
         row.changeRequests = (row.changeRequests || []).map((item: Row) =>
           Number(item.id) === Number(changeForm.changeRequestId)
             ? {
@@ -1738,14 +2806,16 @@ const submitChange = async () => {
                 status: 30,
                 targetDepartureDate: changeForm.targetDepartureDate,
                 targetRouteSnapshot: changeForm.targetRouteSnapshot,
-                targetCabinSnapshot: changeForm.targetCabinSnapshot
+                targetCabinSnapshot: changeForm.targetCabinSnapshot,
+                priceDiffAmount: yuanToCent(changePriceDiffAmountYuan.value),
+                priceDiffExpireTime: changeForm.priceDiffExpireTime
               }
             : item
         )
         pushFallbackStatusLog(
           row,
           beforeStatus,
-          40,
+          'WAITING_CONFIRM',
           String(changeForm.operatorUserId || '当前客服'),
           '生成改期订单'
         )
@@ -1760,6 +2830,8 @@ const submitChange = async () => {
           generateChangeOrder: changeForm.generateChangeOrder,
           afterRouteSnapshot: changeForm.targetRouteSnapshot,
           afterAmount: yuanToCent(changeForm.afterAmountYuan),
+          priceDiffAmount: yuanToCent(changePriceDiffAmountYuan.value),
+          priceDiffExpireTime: changeForm.priceDiffExpireTime,
           operatorUserId: changeForm.operatorUserId,
           remark: changeForm.remark
         })
@@ -1767,6 +2839,34 @@ const submitChange = async () => {
     }
     message.success('变更处理已提交')
     changeVisible.value = false
+    await refreshAfterAction()
+  } finally {
+    actionLoading.value = false
+  }
+}
+
+const pushPriceDiffToClient = async (row: Row | undefined) => {
+  if (!row?.id) return
+  const remark = '差价信息已推送至客户端'
+  actionLoading.value = true
+  try {
+    if (usingFallbackOrders.value) {
+      updateFallbackOrder(row.id, (target) => {
+        target.priceDiffPushTime = nowText()
+        target.serviceRemark = remark
+        target.updateTime = target.priceDiffPushTime
+        target.lastOperationTime = target.priceDiffPushTime
+        pushFallbackCommunicationLog(target, {
+          contactType: 'SYSTEM',
+          contactResult: 'CONNECTED',
+          operatorName: '当前客服',
+          content: remark
+        })
+      })
+    } else {
+      await CruiseOrderApi.pushPriceDiffToClient({ orderId: row.id, remark })
+    }
+    message.success('已推送到客户端')
     await refreshAfterAction()
   } finally {
     actionLoading.value = false
@@ -1815,7 +2915,12 @@ const submitNoDiff = async () => {
     if (usingFallbackOrders.value) {
       updateFallbackOrder(actionOrder.value.id, (row) => {
         const beforeStatus = row.status
-        const nextStatus = noDiffForm.noDiffAction === 'CANCEL_ORDER' ? 90 : 60
+        const nextStatus =
+          noDiffForm.noDiffAction === 'CANCEL_ORDER'
+            ? 'CANCELLED'
+            : noDiffForm.noDiffAction === 'CLOSE_PRICE_DIFF'
+              ? 'PRICE_DIFF_TIMEOUT_CLOSED'
+              : 'CONFIRMED'
         row.status = nextStatus
         if (noDiffForm.noDiffAction === 'CLOSE_PRICE_DIFF') {
           row.priceAdjustOrders = (row.priceAdjustOrders || []).map((item: Row) => ({
@@ -1849,53 +2954,56 @@ const submitNoDiff = async () => {
 const boardingVisible = ref(false)
 const boardingFormRef = ref<FormInstance>()
 const boardingForm = reactive({
-  boardingPlace: '',
-  boardingTime: undefined as string | undefined,
-  requiredDocuments: '',
-  noticeContent: ''
+  remark: ''
 })
-const boardingRules: FormRules = {
-  boardingPlace: [{ required: true, message: '请输入集合地点', trigger: 'blur' }],
-  boardingTime: [{ required: true, message: '请选择集合时间', trigger: 'change' }],
-  requiredDocuments: [{ required: true, message: '请输入所需证件', trigger: 'blur' }]
-}
 
 const openBoarding = (row: Row | undefined) => {
   if (!row?.id) return
+  if (normalizeOrderStatusValue(row.status) !== 'CONFIRMED') {
+    message.warning('仅已确认订单可确认出发登船')
+    return
+  }
   actionOrder.value = row
-  const info = boardingInfo(row)
-  boardingForm.boardingPlace = info.boardingPlace || row.departurePortNameSnapshot || ''
-  boardingForm.boardingTime = info.boardingTime
-  boardingForm.requiredDocuments = formatDocuments(
-    info.requiredDocuments === '-' ? '' : info.requiredDocuments
-  )
-  boardingForm.noticeContent =
-    info.noticeContent || '订单已进入出发登船状态，请按集合地点、集合时间携带所需证件办理登船。'
+  boardingForm.remark = '订单状态更新为出发登船'
   boardingVisible.value = true
   nextTick(() => boardingFormRef.value?.clearValidate())
 }
 
 const submitBoarding = async () => {
-  await boardingFormRef.value?.validate()
   if (!actionOrder.value?.id) return
+  if (normalizeOrderStatusValue(actionOrder.value.status) !== 'CONFIRMED') {
+    message.warning('仅已确认订单可确认出发登船')
+    return
+  }
+  await boardingFormRef.value?.validate()
   actionLoading.value = true
   try {
+    const remark = boardingForm.remark || '订单状态更新为出发登船'
     if (usingFallbackOrders.value) {
+      let updated = true
       updateFallbackOrder(actionOrder.value.id, (row) => {
         const beforeStatus = row.status
-        row.status = 70
-        row.boardingInfo = { ...boardingForm }
-        pushFallbackStatusLog(row, beforeStatus, 70, '当前客服', '出发登船信息已推送')
+        if (normalizeOrderStatusValue(beforeStatus) !== 'CONFIRMED') {
+          updated = false
+          return
+        }
+        row.status = 'BOARDING'
+        row.serviceRemark = remark
+        pushFallbackStatusLog(row, beforeStatus, 'BOARDING', '当前客服', remark)
       })
+      if (!updated) {
+        message.warning('仅已确认订单可确认出发登船')
+        return
+      }
     } else {
       await CruiseOrderApi.publishBoardingNotice(
         removeEmpty({
           orderId: actionOrder.value.id,
-          ...boardingForm
+          remark
         })
       )
     }
-    message.success('出发登船信息已推送')
+    message.success('订单已更新为出发登船')
     boardingVisible.value = false
     await refreshAfterAction()
   } finally {
@@ -1903,6 +3011,69 @@ const submitBoarding = async () => {
   }
 }
 
+const completeVisible = ref(false)
+const completeFormRef = ref<FormInstance>()
+const completeForm = reactive({
+  remark: ''
+})
+
+const openComplete = (row: Row | undefined) => {
+  if (!row?.id) return
+  if (normalizeOrderStatusValue(row.status) !== 'BOARDING') {
+    message.warning('仅出发登船订单可标记订单完成')
+    return
+  }
+  actionOrder.value = row
+  completeForm.remark = '订单状态更新为订单完成'
+  completeVisible.value = true
+  nextTick(() => completeFormRef.value?.clearValidate())
+}
+
+const submitComplete = async () => {
+  if (!actionOrder.value?.id) return
+  if (normalizeOrderStatusValue(actionOrder.value.status) !== 'BOARDING') {
+    message.warning('仅出发登船订单可标记订单完成')
+    return
+  }
+  await completeFormRef.value?.validate()
+  actionLoading.value = true
+  try {
+    const remark = completeForm.remark || '订单状态更新为订单完成'
+    if (usingFallbackOrders.value) {
+      let updated = true
+      updateFallbackOrder(actionOrder.value.id, (row) => {
+        const beforeStatus = row.status
+        if (normalizeOrderStatusValue(beforeStatus) !== 'BOARDING') {
+          updated = false
+          return
+        }
+        const completeTime = nowText()
+        row.status = 'COMPLETED'
+        row.completeTime = completeTime
+        row.completedTime = completeTime
+        row.serviceRemark = remark
+        row.lastOperationTime = completeTime
+        pushFallbackStatusLog(row, beforeStatus, 'COMPLETED', '当前客服', remark)
+      })
+      if (!updated) {
+        message.warning('仅出发登船订单可标记订单完成')
+        return
+      }
+    } else {
+      await CruiseOrderApi.complete(
+        removeEmpty({
+          orderId: actionOrder.value.id,
+          remark
+        })
+      )
+    }
+    message.success('订单已更新为完成')
+    completeVisible.value = false
+    await refreshAfterAction()
+  } finally {
+    actionLoading.value = false
+  }
+}
 const logVisible = ref(false)
 const logFormRef = ref<FormInstance>()
 const logForm = reactive({
@@ -1946,6 +3117,469 @@ const submitLog = async () => {
   }
 }
 
+const partialRefundShelfStatusValues = new Set(['0', 'true', 'ENABLE', 'ENABLED', 'ON_SALE', 'LOW_STOCK'])
+const partialRefundVisible = ref(false)
+const partialRefundFormRef = ref<FormInstance>()
+const partialRefundRouteOptions = ref<Row[]>([])
+const partialRefundScheduleOptions = ref<Row[]>([])
+const partialRefundCabinOptions = ref<Row[]>([])
+const partialRefundRouteLoading = ref(false)
+const partialRefundScheduleLoading = ref(false)
+const partialRefundCabinLoading = ref(false)
+const partialRefundForm = reactive({
+  refundAmountYuan: undefined as number | undefined,
+  targetRouteId: undefined as number | string | undefined,
+  targetScheduleId: undefined as number | string | undefined,
+  targetCabinId: undefined as number | string | undefined,
+  targetScheduleCabinId: undefined as number | string | undefined,
+  targetProductUniqueId: '',
+  targetProductName: '',
+  targetRouteNo: '',
+  targetRouteSnapshot: '',
+  targetShipNameSnapshot: '',
+  targetDeparturePortNameSnapshot: '',
+  targetDestinationNameSnapshot: '',
+  targetScheduleNo: '',
+  targetDepartureDate: undefined as string | undefined,
+  targetReturnDate: undefined as string | undefined,
+  targetBookingDeadline: '',
+  targetServiceConfirmDaysBefore: undefined as number | undefined,
+  targetCabinNo: '',
+  targetCabinSnapshot: '',
+  targetAdultCapacity: undefined as number | undefined,
+  targetChildCapacity: undefined as number | undefined,
+  targetSalePriceYuan: undefined as number | undefined,
+  targetMarketPriceYuan: undefined as number | undefined,
+  targetOrderAmountYuan: undefined as number | undefined,
+  reason: '',
+  operatorName: ''
+})
+const partialRefundRules: FormRules = {
+  targetRouteId: [{ required: true, message: '请选择目标航线', trigger: 'change' }],
+  targetScheduleId: [{ required: true, message: '请选择目标航期', trigger: 'change' }],
+  targetCabinId: [{ required: true, message: '请选择目标舱型', trigger: 'change' }],
+  targetOrderAmountYuan: [{ required: true, message: '请输入修改后订单金额', trigger: 'blur' }],
+  refundAmountYuan: [{ required: true, message: '请输入部分退款金额', trigger: 'blur' }],
+  reason: [{ required: true, message: '请输入退款原因', trigger: 'blur' }]
+}
+
+const partialRefundText = (...values: unknown[]) =>
+  values.map((value) => String(value ?? '').trim()).find((value) => value && value !== '-') || ''
+const partialRefundNumber = (value: unknown) => {
+  if (value === undefined || value === null || value === '') return undefined
+  const result = Number(value)
+  return Number.isFinite(result) ? result : undefined
+}
+const partialRefundPriceYuan = (value: unknown) => centToYuan(value as number | string | null)
+const getPartialRefundRows = (data: any) => (Array.isArray(data) ? data : data?.list || [])
+const isPartialRefundShelfEnabled = (value: unknown) =>
+  value === true || partialRefundShelfStatusValues.has(String(value))
+const isPartialRefundPublished = (row: Row) =>
+  String(row.publishStatus ?? row.publishState ?? '').toUpperCase() === 'PUBLISHED'
+const getPartialRefundRouteLabel = (row: Row) =>
+  [partialRefundText(row.routeName, row.name, row.routeNameSnapshot), partialRefundText(row.routeNo, row.routeCode, row.code)]
+    .filter(Boolean)
+    .join(' / ')
+const getPartialRefundScheduleLabel = (row: Row) =>
+  [partialRefundText(row.scheduleNo, row.scheduleCode, row.id), row.departureDate, row.returnDate]
+    .filter(Boolean)
+    .join(' / ')
+const getPartialRefundCabinName = (row: Row) =>
+  partialRefundText(row.cabinName, row.cabinNameSnapshot, row.cabinTypeNameSnapshot, row.cabinTypeName)
+const getPartialRefundCabinNo = (row: Row) =>
+  partialRefundText(row.cabinNo, row.cabinCode, row.cabinTypeNo, row.cabinTypeCode, row.cabinTypeId, row.id)
+const getPartialRefundCabinLabel = (row: Row) =>
+  [getPartialRefundCabinName(row), getPartialRefundCabinNo(row)].filter(Boolean).join(' / ')
+
+const partialRefundPassengerCount = (row?: Row) =>
+  Math.max(1, Number(row?.passengerCount || (Array.isArray(row?.passengers) ? row.passengers.length : 0) || 1))
+const partialRefundHasTargetProduct = computed(() =>
+  Boolean(partialRefundForm.targetCabinId && partialRefundForm.targetOrderAmountYuan !== undefined)
+)
+const partialRefundTargetOrderAmount = computed(() =>
+  partialRefundHasTargetProduct.value ? yuanToCent(partialRefundForm.targetOrderAmountYuan) || 0 : undefined
+)
+const partialRefundTargetPayableAmount = computed(() => {
+  if (partialRefundTargetOrderAmount.value === undefined) return undefined
+  return Math.max(partialRefundTargetOrderAmount.value - Number(memberCardDeductionAmount(actionOrder.value) || 0), 0)
+})
+const partialRefundSuggestedAmount = computed(() => {
+  if (partialRefundTargetPayableAmount.value === undefined) return 0
+  const originalPayableAmount = Number(orderPaymentAmount(actionOrder.value) || 0)
+  const alreadyRefundedAmount = Number(actionOrder.value?.refundAmount || 0)
+  const delta = originalPayableAmount - partialRefundTargetPayableAmount.value - alreadyRefundedAmount
+  return Math.min(refundableAmount(actionOrder.value), Math.max(delta, 0))
+})
+const partialRefundTargetOrderAmountText = computed(() =>
+  partialRefundTargetOrderAmount.value === undefined ? '-' : formatMoney(partialRefundTargetOrderAmount.value)
+)
+const partialRefundTargetPayableAmountText = computed(() =>
+  partialRefundTargetPayableAmount.value === undefined ? '-' : formatMoney(partialRefundTargetPayableAmount.value)
+)
+const partialRefundSuggestedAmountText = computed(() =>
+  partialRefundHasTargetProduct.value ? formatMoney(partialRefundSuggestedAmount.value) : '-'
+)
+const calculatePartialRefundTargetOrderAmountYuan = (unitSalePriceYuan?: number) =>
+  unitSalePriceYuan === undefined
+    ? undefined
+    : Number((unitSalePriceYuan * partialRefundPassengerCount(actionOrder.value)).toFixed(2))
+const refreshPartialRefundSuggestedAmount = () => {
+  partialRefundForm.refundAmountYuan = partialRefundHasTargetProduct.value
+    ? centToYuan(partialRefundSuggestedAmount.value)
+    : undefined
+}
+
+const resetPartialRefundTargetSnapshot = () => {
+  Object.assign(partialRefundForm, {
+    refundAmountYuan: undefined,
+    targetRouteId: undefined,
+    targetScheduleId: undefined,
+    targetCabinId: undefined,
+    targetScheduleCabinId: undefined,
+    targetProductUniqueId: '',
+    targetProductName: '',
+    targetRouteNo: '',
+    targetRouteSnapshot: '',
+    targetShipNameSnapshot: '',
+    targetDeparturePortNameSnapshot: '',
+    targetDestinationNameSnapshot: '',
+    targetScheduleNo: '',
+    targetDepartureDate: undefined,
+    targetReturnDate: undefined,
+    targetBookingDeadline: '',
+    targetServiceConfirmDaysBefore: undefined,
+    targetCabinNo: '',
+    targetCabinSnapshot: '',
+    targetAdultCapacity: undefined,
+    targetChildCapacity: undefined,
+    targetSalePriceYuan: undefined,
+    targetMarketPriceYuan: undefined,
+    targetOrderAmountYuan: undefined
+  })
+}
+
+const clearPartialRefundCabinSnapshot = () => {
+  Object.assign(partialRefundForm, {
+    refundAmountYuan: undefined,
+    targetCabinId: undefined,
+    targetScheduleCabinId: undefined,
+    targetProductUniqueId: '',
+    targetProductName: '',
+    targetCabinNo: '',
+    targetCabinSnapshot: '',
+    targetAdultCapacity: undefined,
+    targetChildCapacity: undefined,
+    targetSalePriceYuan: undefined,
+    targetMarketPriceYuan: undefined,
+    targetOrderAmountYuan: undefined
+  })
+}
+const applyPartialRefundRouteSnapshot = (routeRow?: Row) => {
+  partialRefundForm.targetRouteNo = partialRefundText(routeRow?.routeNo, routeRow?.routeCode, routeRow?.code)
+  partialRefundForm.targetRouteSnapshot = partialRefundText(
+    routeRow?.routeName,
+    routeRow?.name,
+    routeRow?.routeNameSnapshot
+  )
+  partialRefundForm.targetShipNameSnapshot = partialRefundText(routeRow?.shipName, routeRow?.shipNameSnapshot)
+  partialRefundForm.targetDeparturePortNameSnapshot = partialRefundText(
+    routeRow?.departurePortName,
+    routeRow?.departurePortNameSnapshot,
+    routeRow?.departurePort
+  )
+  partialRefundForm.targetDestinationNameSnapshot = partialRefundText(
+    routeRow?.destinationName,
+    routeRow?.destinationNameSnapshot,
+    routeRow?.destination
+  )
+}
+
+const applyPartialRefundScheduleSnapshot = (scheduleRow?: Row) => {
+  partialRefundForm.targetScheduleNo = partialRefundText(scheduleRow?.scheduleNo, scheduleRow?.scheduleCode)
+  partialRefundForm.targetDepartureDate = partialRefundText(scheduleRow?.departureDate) || undefined
+  partialRefundForm.targetReturnDate = partialRefundText(scheduleRow?.returnDate) || undefined
+  partialRefundForm.targetBookingDeadline = partialRefundText(scheduleRow?.bookingDeadline)
+  partialRefundForm.targetServiceConfirmDaysBefore = partialRefundNumber(scheduleRow?.serviceConfirmDaysBefore)
+  if (!partialRefundForm.targetRouteSnapshot) {
+    partialRefundForm.targetRouteSnapshot = partialRefundText(scheduleRow?.routeName, scheduleRow?.routeNameSnapshot)
+  }
+  if (!partialRefundForm.targetShipNameSnapshot) {
+    partialRefundForm.targetShipNameSnapshot = partialRefundText(scheduleRow?.shipName, scheduleRow?.shipNameSnapshot)
+  }
+}
+
+const applyPartialRefundCabinSnapshot = (cabinRow?: Row) => {
+  if (!cabinRow) return
+  if (!partialRefundForm.targetRouteId) partialRefundForm.targetRouteId = cabinRow.routeId
+  if (!partialRefundForm.targetScheduleId) partialRefundForm.targetScheduleId = cabinRow.scheduleId
+  partialRefundForm.targetScheduleCabinId = cabinRow.id
+  partialRefundForm.targetProductUniqueId = partialRefundText(
+    cabinRow.productUniqueId,
+    `${partialRefundForm.targetRouteId || cabinRow.routeId}_${partialRefundForm.targetScheduleId || cabinRow.scheduleId}_${cabinRow.id}`
+  )
+  partialRefundForm.targetRouteNo = partialRefundText(
+    partialRefundForm.targetRouteNo,
+    cabinRow.routeNo,
+    cabinRow.routeCode
+  )
+  partialRefundForm.targetRouteSnapshot = partialRefundText(
+    partialRefundForm.targetRouteSnapshot,
+    cabinRow.routeName,
+    cabinRow.routeNameSnapshot
+  )
+  partialRefundForm.targetShipNameSnapshot = partialRefundText(
+    partialRefundForm.targetShipNameSnapshot,
+    cabinRow.shipName,
+    cabinRow.shipNameSnapshot
+  )
+  partialRefundForm.targetScheduleNo = partialRefundText(
+    partialRefundForm.targetScheduleNo,
+    cabinRow.scheduleNo,
+    cabinRow.scheduleCode
+  )
+  partialRefundForm.targetDepartureDate = partialRefundText(
+    partialRefundForm.targetDepartureDate,
+    cabinRow.departureDate
+  ) || undefined
+  partialRefundForm.targetReturnDate = partialRefundText(partialRefundForm.targetReturnDate, cabinRow.returnDate) || undefined
+  partialRefundForm.targetBookingDeadline = partialRefundText(
+    partialRefundForm.targetBookingDeadline,
+    cabinRow.bookingDeadline
+  )
+  partialRefundForm.targetServiceConfirmDaysBefore =
+    partialRefundForm.targetServiceConfirmDaysBefore ?? partialRefundNumber(cabinRow.serviceConfirmDaysBefore)
+  partialRefundForm.targetCabinNo = getPartialRefundCabinNo(cabinRow)
+  partialRefundForm.targetCabinSnapshot = getPartialRefundCabinName(cabinRow)
+  partialRefundForm.targetAdultCapacity = partialRefundNumber(cabinRow.adultCapacity ?? cabinRow.adultCount ?? cabinRow.adults)
+  partialRefundForm.targetChildCapacity = partialRefundNumber(cabinRow.childCapacity ?? cabinRow.childCount ?? cabinRow.children)
+  partialRefundForm.targetSalePriceYuan = partialRefundPriceYuan(cabinRow.salePrice)
+  partialRefundForm.targetMarketPriceYuan = partialRefundPriceYuan(cabinRow.marketPrice)
+  partialRefundForm.targetOrderAmountYuan = calculatePartialRefundTargetOrderAmountYuan(partialRefundForm.targetSalePriceYuan)
+  partialRefundForm.targetProductName = partialRefundText(
+    cabinRow.productName,
+    [
+      partialRefundForm.targetRouteSnapshot,
+      partialRefundForm.targetDepartureDate || partialRefundForm.targetScheduleNo,
+      partialRefundForm.targetCabinSnapshot
+    ]
+      .filter(Boolean)
+      .join(' / ')
+  )
+  refreshPartialRefundSuggestedAmount()
+}
+
+const loadPartialRefundRouteOptions = async () => {
+  partialRefundRouteLoading.value = true
+  try {
+    const data = await CruiseRouteApi.getPage({ pageNo: 1, pageSize: 100 })
+    partialRefundRouteOptions.value = getPartialRefundRows(data).filter((row: Row) =>
+      isPartialRefundShelfEnabled(row.onShelf ?? row.status)
+    )
+  } finally {
+    partialRefundRouteLoading.value = false
+  }
+}
+
+const loadPartialRefundScheduleOptions = async (routeId: number | string) => {
+  partialRefundScheduleLoading.value = true
+  try {
+    const data = await CruiseScheduleApi.getPage({ pageNo: 1, pageSize: 100, routeId })
+    partialRefundScheduleOptions.value = getPartialRefundRows(data).filter((row: Row) =>
+      isPartialRefundShelfEnabled(row.onShelf ?? row.status)
+    )
+  } finally {
+    partialRefundScheduleLoading.value = false
+  }
+}
+
+const loadPartialRefundCabinOptions = async (routeId: number | string, scheduleId: number | string) => {
+  partialRefundCabinLoading.value = true
+  try {
+    const data = await CruiseScheduleCabinApi.getPage({ pageNo: 1, pageSize: 100, routeId, scheduleId })
+    partialRefundCabinOptions.value = getPartialRefundRows(data).filter(
+      (row: Row) => isPartialRefundPublished(row) && isPartialRefundShelfEnabled(row.onShelf ?? row.status)
+    )
+  } finally {
+    partialRefundCabinLoading.value = false
+  }
+}
+
+const handlePartialRefundRouteChange = async (routeId?: number | string) => {
+  partialRefundForm.targetScheduleId = undefined
+  partialRefundScheduleOptions.value = []
+  partialRefundCabinOptions.value = []
+  clearPartialRefundCabinSnapshot()
+  applyPartialRefundRouteSnapshot(partialRefundRouteOptions.value.find((row) => String(row.id) === String(routeId)))
+  applyPartialRefundScheduleSnapshot()
+  refreshPartialRefundSuggestedAmount()
+  if (routeId) await loadPartialRefundScheduleOptions(routeId)
+}
+
+const handlePartialRefundScheduleChange = async (scheduleId?: number | string) => {
+  partialRefundCabinOptions.value = []
+  clearPartialRefundCabinSnapshot()
+  applyPartialRefundScheduleSnapshot(
+    partialRefundScheduleOptions.value.find((row) => String(row.id) === String(scheduleId))
+  )
+  refreshPartialRefundSuggestedAmount()
+  if (partialRefundForm.targetRouteId && scheduleId) {
+    await loadPartialRefundCabinOptions(partialRefundForm.targetRouteId, scheduleId)
+  }
+}
+
+const handlePartialRefundCabinChange = (cabinId?: number | string) => {
+  const cabin = partialRefundCabinOptions.value.find((row) => String(row.id) === String(cabinId))
+  if (cabin) {
+    applyPartialRefundCabinSnapshot(cabin)
+    return
+  }
+  clearPartialRefundCabinSnapshot()
+  refreshPartialRefundSuggestedAmount()
+}
+
+const openPartialRefund = async (row: Row | undefined) => {
+  if (!row?.id || !canApplyPartialRefund(row)) return
+  actionOrder.value = row
+  resetPartialRefundTargetSnapshot()
+  partialRefundForm.targetRouteId = row.routeId
+  partialRefundForm.targetScheduleId = row.scheduleId
+  partialRefundForm.targetRouteSnapshot = row.routeNameSnapshot || ''
+  partialRefundForm.targetShipNameSnapshot = row.shipNameSnapshot || ''
+  partialRefundForm.targetDeparturePortNameSnapshot = row.departurePortNameSnapshot || ''
+  partialRefundForm.targetDestinationNameSnapshot = row.destinationNameSnapshot || ''
+  partialRefundForm.targetScheduleNo = row.scheduleNo || ''
+  partialRefundForm.targetDepartureDate = row.departureDate || undefined
+  partialRefundForm.targetReturnDate = row.returnDate || undefined
+  partialRefundForm.targetCabinSnapshot = row.cabinNameSnapshot || ''
+  partialRefundForm.targetOrderAmountYuan = undefined
+  partialRefundForm.refundAmountYuan = undefined
+  partialRefundForm.reason = ''
+  partialRefundForm.operatorName = ''
+  partialRefundVisible.value = true
+  nextTick(() => partialRefundFormRef.value?.clearValidate())
+  try {
+    if (!partialRefundRouteOptions.value.length) await loadPartialRefundRouteOptions()
+    if (partialRefundForm.targetRouteId) {
+      await loadPartialRefundScheduleOptions(partialRefundForm.targetRouteId)
+    }
+    if (partialRefundForm.targetRouteId && partialRefundForm.targetScheduleId) {
+      await loadPartialRefundCabinOptions(partialRefundForm.targetRouteId, partialRefundForm.targetScheduleId)
+    }
+  } catch {
+    message.warning('发布产品数据加载失败')
+  }
+}
+
+const submitPartialRefund = async () => {
+  await partialRefundFormRef.value?.validate()
+  if (!actionOrder.value?.id) return
+  const targetOrderAmount = partialRefundTargetOrderAmount.value || 0
+  const targetPayableAmount = partialRefundTargetPayableAmount.value || 0
+  if (!partialRefundHasTargetProduct.value || targetOrderAmount <= 0) {
+    message.warning('请选择已发布产品生成修改后价格')
+    return
+  }
+  const refundAmount = partialRefundSuggestedAmount.value
+  partialRefundForm.refundAmountYuan = centToYuan(refundAmount)
+  const maxRefundAmount = refundableAmount(actionOrder.value)
+  if (refundAmount <= 0) {
+    message.warning('所选已发布产品未产生可退款金额')
+    return
+  }
+  if (refundAmount > maxRefundAmount) {
+    message.warning('部分退款金额不能超过可退金额')
+    return
+  }
+  actionLoading.value = true
+  try {
+    const payload = removeEmpty({
+      orderId: actionOrder.value.id,
+      orderNo: actionOrder.value.orderNo,
+      userId: actionOrder.value.userId,
+      userName: actionOrder.value.userName,
+      refundType: 'PARTIAL',
+      refundAmount,
+      amount: refundAmount,
+      originalRouteId: actionOrder.value.routeId,
+      originalScheduleId: actionOrder.value.scheduleId,
+      originalScheduleNo: actionOrder.value.scheduleNo,
+      originalRouteSnapshot: actionOrder.value.routeNameSnapshot,
+      originalShipNameSnapshot: actionOrder.value.shipNameSnapshot,
+      originalDeparturePortNameSnapshot: actionOrder.value.departurePortNameSnapshot,
+      originalDestinationNameSnapshot: actionOrder.value.destinationNameSnapshot,
+      originalDepartureDate: actionOrder.value.departureDate,
+      originalReturnDate: actionOrder.value.returnDate,
+      originalCabinSnapshot: actionOrder.value.cabinNameSnapshot,
+      originalAmount: actionOrder.value.totalAmount,
+      originalPayableAmount: orderPaymentAmount(actionOrder.value),
+      targetRouteId: partialRefundForm.targetRouteId,
+      targetScheduleId: partialRefundForm.targetScheduleId,
+      targetScheduleCabinId: partialRefundForm.targetScheduleCabinId || partialRefundForm.targetCabinId,
+      targetProductUniqueId: partialRefundForm.targetProductUniqueId,
+      targetProductName: partialRefundForm.targetProductName,
+      targetRouteNo: partialRefundForm.targetRouteNo,
+      targetRouteSnapshot: partialRefundForm.targetRouteSnapshot,
+      targetShipNameSnapshot: partialRefundForm.targetShipNameSnapshot,
+      targetDeparturePortNameSnapshot: partialRefundForm.targetDeparturePortNameSnapshot,
+      targetDestinationNameSnapshot: partialRefundForm.targetDestinationNameSnapshot,
+      targetScheduleNo: partialRefundForm.targetScheduleNo,
+      targetDepartureDate: partialRefundForm.targetDepartureDate,
+      targetReturnDate: partialRefundForm.targetReturnDate,
+      targetBookingDeadline: partialRefundForm.targetBookingDeadline,
+      targetServiceConfirmDaysBefore: partialRefundForm.targetServiceConfirmDaysBefore,
+      targetCabinNo: partialRefundForm.targetCabinNo,
+      targetCabinSnapshot: partialRefundForm.targetCabinSnapshot,
+      targetAdultCapacity: partialRefundForm.targetAdultCapacity,
+      targetChildCapacity: partialRefundForm.targetChildCapacity,
+      targetSalePrice: yuanToCent(partialRefundForm.targetSalePriceYuan),
+      targetMarketPrice: yuanToCent(partialRefundForm.targetMarketPriceYuan),
+      targetOrderAmount,
+      targetPayableAmount,
+      reason: partialRefundForm.reason,
+      operatorName: partialRefundForm.operatorName
+    })
+    await CruiseRefundApi.create(payload)
+    if (usingFallbackOrders.value) {
+      updateFallbackOrder(actionOrder.value.id, (row) => {
+        row.refundAmount = Number(row.refundAmount || 0) + refundAmount
+        row.totalAmount = targetOrderAmount || row.totalAmount
+        row.priceAdjustPaidAmount = targetPayableAmount
+        row.routeId = partialRefundForm.targetRouteId || row.routeId
+        row.scheduleId = partialRefundForm.targetScheduleId || row.scheduleId
+        row.scheduleCabinId = partialRefundForm.targetScheduleCabinId || partialRefundForm.targetCabinId || row.scheduleCabinId
+        row.productUniqueId = partialRefundForm.targetProductUniqueId || row.productUniqueId
+        row.productNameSnapshot = partialRefundForm.targetProductName || row.productNameSnapshot
+        row.routeNo = partialRefundForm.targetRouteNo || row.routeNo
+        row.routeNameSnapshot = partialRefundForm.targetRouteSnapshot || row.routeNameSnapshot
+        row.shipNameSnapshot = partialRefundForm.targetShipNameSnapshot || row.shipNameSnapshot
+        row.departurePortNameSnapshot = partialRefundForm.targetDeparturePortNameSnapshot || row.departurePortNameSnapshot
+        row.destinationNameSnapshot = partialRefundForm.targetDestinationNameSnapshot || row.destinationNameSnapshot
+        row.scheduleNo = partialRefundForm.targetScheduleNo || row.scheduleNo
+        row.departureDate = partialRefundForm.targetDepartureDate || row.departureDate
+        row.returnDate = partialRefundForm.targetReturnDate || row.returnDate
+        row.bookingDeadline = partialRefundForm.targetBookingDeadline || row.bookingDeadline
+        row.serviceConfirmDaysBefore = partialRefundForm.targetServiceConfirmDaysBefore ?? row.serviceConfirmDaysBefore
+        row.cabinNo = partialRefundForm.targetCabinNo || row.cabinNo
+        row.cabinNameSnapshot = partialRefundForm.targetCabinSnapshot || row.cabinNameSnapshot
+        row.cabinTypeNameSnapshot = partialRefundForm.targetCabinSnapshot || row.cabinTypeNameSnapshot
+        row.serviceRemark = partialRefundForm.reason
+        row.lastOperationTime = nowText()
+        pushFallbackCommunicationLog(row, {
+          contactType: 'SYSTEM',
+          contactResult: 'CONNECTED',
+          operatorName: partialRefundForm.operatorName || '当前客服',
+          content: `已申请部分退款 ${formatMoney(refundAmount)}，依据已发布产品调整为 ${partialRefundForm.targetProductName || '-'}：${partialRefundForm.targetRouteSnapshot} / ${partialRefundForm.targetDepartureDate} / ${partialRefundForm.targetCabinSnapshot}，修改后订单金额 ${formatMoney(targetOrderAmount)}。${partialRefundForm.reason}`
+        })
+      })
+    }
+    message.success('部分退款申请已提交')
+    partialRefundVisible.value = false
+    await refreshAfterAction()
+  } finally {
+    actionLoading.value = false
+  }
+}
+
 const cancelVisible = ref(false)
 const cancelFormRef = ref<FormInstance>()
 const cancelForm = reactive({ operatorName: '', remark: '' })
@@ -1970,9 +3604,9 @@ const submitCancel = async () => {
     if (usingFallbackOrders.value) {
       updateFallbackOrder(actionOrder.value.id, (row) => {
         const beforeStatus = row.status
-        row.status = 90
+        row.status = 'CANCELLED'
         row.remark = cancelForm.remark
-        pushFallbackStatusLog(row, beforeStatus, 90, cancelForm.operatorName, cancelForm.remark)
+        pushFallbackStatusLog(row, beforeStatus, 'CANCELLED', cancelForm.operatorName, cancelForm.remark)
       })
     } else {
       await CruiseOrderApi.cancel(removeEmpty({ orderId: actionOrder.value.id, ...cancelForm }))
@@ -2020,120 +3654,50 @@ onMounted(() => {
   }
 }
 
-.metrics {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
+.confirm-order-tip {
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--el-color-success-light-7);
+  border-radius: 6px;
+  background: var(--el-color-success-light-9);
 }
 
-.workflow-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-  margin-top: 14px;
+.confirm-order-tip__text {
+  margin-bottom: 6px;
+  color: var(--el-color-success-dark-2);
+  font-weight: 600;
 }
-
-.workflow-card {
+.status-shortcuts {
   display: flex;
-  gap: 12px;
-  min-width: 0;
-  padding: 14px 16px;
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 6px;
-  background: linear-gradient(180deg, var(--el-fill-color-blank), var(--el-fill-color-light));
-
-  strong {
-    display: block;
-    color: var(--el-text-color-primary);
-    font-weight: 600;
-  }
-
-  p {
-    margin: 6px 0 0;
-    color: var(--el-text-color-secondary);
-    line-height: 1.45;
-  }
-}
-
-.workflow-icon {
-  display: inline-flex;
-  flex: 0 0 auto;
   align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 6px;
-
-  &.blue {
-    color: #2563eb;
-    background: #eff6ff;
-  }
-  &.orange {
-    color: #d97706;
-    background: #fff7ed;
-  }
-  &.red {
-    color: #dc2626;
-    background: #fef2f2;
-  }
-  &.green {
-    color: #059669;
-    background: #ecfdf5;
-  }
+  justify-content: space-between;
+  gap: 12px;
+  overflow-x: auto;
 }
 
-.metric {
+.status-shortcuts__filters,
+.order-match-row {
   display: flex;
   align-items: center;
   gap: 12px;
   min-width: 0;
-  padding: 14px 16px;
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 6px;
-  background: var(--el-fill-color-blank);
-
-  b,
-  em {
-    display: block;
-    font-style: normal;
-  }
-
-  b {
-    font-size: 18px;
-    color: var(--el-text-color-primary);
-  }
-
-  em {
-    margin-top: 4px;
-    font-size: 13px;
-    color: var(--el-text-color-secondary);
-  }
 }
 
-.metric-icon {
+.order-match-row {
+  width: 100%;
+}
+
+.status-shortcuts__label {
+  flex: none;
+  font-size: 13px;
+  color: var(--el-text-color-secondary);
+}
+
+.range-separator {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 6px;
-
-  &.blue {
-    color: #2563eb;
-    background: #eff6ff;
-  }
-  &.orange {
-    color: #d97706;
-    background: #fff7ed;
-  }
-  &.red {
-    color: #dc2626;
-    background: #fef2f2;
-  }
-  &.green {
-    color: #059669;
-    background: #ecfdf5;
-  }
+  padding: 0 6px;
+  color: var(--el-text-color-secondary);
 }
 
 .money {
@@ -2144,6 +3708,11 @@ onMounted(() => {
 .diff-money {
   font-weight: 600;
   color: #d97706;
+}
+
+.discount-money {
+  font-weight: 600;
+  color: #2563eb;
 }
 
 .section-title {
@@ -2185,11 +3754,6 @@ onMounted(() => {
 }
 
 @media (max-width: 960px) {
-  .metrics,
-  .workflow-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .detail-head {
     display: block;
   }
@@ -2203,14 +3767,6 @@ onMounted(() => {
 @media (max-width: 640px) {
   .page-head {
     display: block;
-  }
-
-  .metrics {
-    grid-template-columns: 1fr;
-  }
-
-  .workflow-grid {
-    grid-template-columns: 1fr;
   }
 }
 </style>

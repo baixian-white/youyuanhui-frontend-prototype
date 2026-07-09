@@ -21,6 +21,7 @@ import {
   commonStatusOptions,
   commissionStatusOptions,
   filterEmptyParams,
+  formatMoney,
   orderStatusOptions,
   refundStatusOptions,
   yesNoOptions,
@@ -63,6 +64,7 @@ export interface CruiseField {
     | 'number'
     | 'date'
     | 'datetime'
+    | 'daterange'
     | 'textarea'
     | 'switch'
     | 'uploadImage'
@@ -152,6 +154,7 @@ export interface CruisePageConfig {
   searchFields: CruiseField[]
   formFields: CruiseField[]
   columns: CruiseColumn[]
+  operationWidth?: number
   api: CruiseCrudApi | ((queryParams: Record<string, any>) => CruiseCrudApi)
   defaultQuery?: Record<string, any>
   buildQueryParams?: (queryParams: Record<string, any>) => Record<string, any>
@@ -171,6 +174,7 @@ export interface CruisePageConfig {
   canUpdate?: (row: Record<string, any>, queryParams: Record<string, any>) => boolean
   canDelete?: (row: Record<string, any>, queryParams: Record<string, any>) => boolean
   actions?: CruiseAction[]
+  batchActions?: CruiseAction[]
   statCards?: Array<{ label: string; prop: string; suffix?: string }>
 }
 
@@ -593,22 +597,6 @@ const loadScheduleOptions = async (): Promise<CruiseOption[]> => {
   }))
 }
 
-const loadScheduleCabinProductOptions = async (): Promise<CruiseOption[]> => {
-  const data = await CruiseScheduleCabinApi.getPage({ pageNo: 1, pageSize: 100, status: 0 })
-  const rows = data?.list || []
-  return rows.map((row: Record<string, any>) => ({
-    label: [
-      row.routeName || row.routeNameSnapshot || `航线#${row.routeId || '-'}`,
-      row.scheduleNo || `航期#${row.scheduleId || '-'}`,
-      row.cabinNameSnapshot || row.cabinTypeNameSnapshot || row.cabinTypeName || '舱型'
-    ]
-      .filter(Boolean)
-      .join(' / '),
-    value: row.id,
-    meta: row
-  }))
-}
-
 const cabinPriceRuleModeOptions = [
   { label: '固定差价', value: 'FIXED_DIFF' },
   { label: '比例差价', value: 'PERCENT_DIFF' }
@@ -794,6 +782,7 @@ export const buildProductPublishSubmitData = (formData: Record<string, any>) => 
     remainingSeats,
     soldSeats: Math.max(0, totalSeats - remainingSeats),
     onShelf: formData.onShelf,
+    publishStatus: formData.publishStatus,
     status: formData.status,
     bookingDeadline: formData.bookingDeadline,
     serviceConfirmDaysBefore: formData.serviceConfirmDaysBefore,
@@ -985,8 +974,13 @@ const settlementMethodOptions = [
   { label: '线下登记', value: 'OFFLINE_REGISTER' }
 ]
 
+const agentStatusOptions = [
+  { label: '启动', value: 'ENABLED' },
+  { label: '关闭', value: 'DISABLED' }
+]
+
 const statusSearchField = (
-  statusType: 'common' | 'order' | 'refund' | 'commission' = 'common'
+  statusType: 'common' | 'order' | 'refund' | 'agent' | 'commission' = 'common'
 ) => ({
   prop: 'status',
   label: '状态',
@@ -996,14 +990,135 @@ const statusSearchField = (
       ? orderStatusOptions
       : statusType === 'refund'
         ? refundStatusOptions
-        : statusType === 'commission'
-          ? commissionStatusOptions
-          : commonStatusOptions
+        : statusType === 'agent'
+          ? agentStatusOptions
+          : statusType === 'commission'
+            ? commissionStatusOptions
+            : commonStatusOptions
 })
+
+const agentQrCodeActions: CruiseAction[] = [
+  {
+    label: '生成二维码',
+    type: 'primary',
+    permission: 'cruise:agent-qrcode:create',
+    successText: '推广二维码已生成',
+    visible: ({ row }) => !row.qrcodeUrl,
+    api: (row) => generateAgentQrCode(row)
+  },
+  {
+    label: '重新生成二维码',
+    type: 'warning',
+    permission: 'cruise:agent-qrcode:create',
+    successText: '推广二维码已重新生成',
+    visible: ({ row }) => Boolean(row.qrcodeUrl),
+    api: (row) => generateAgentQrCode(row)
+  },
+  {
+    label: '下载二维码',
+    type: 'success',
+    permission: 'cruise:agent-qrcode:query',
+    visible: ({ row }) => Boolean(row.qrcodeUrl),
+    api: (row) => downloadAgentQrCode(row)
+  }
+]
+
+const agentCommissionRuleActions: CruiseAction[] = [
+  {
+    label: '配置佣金规则',
+    type: 'warning',
+    permission: 'cruise:commission-rule:update',
+    successText: '佣金规则已保存',
+    fields: [
+      {
+        prop: 'name',
+        label: '规则名称',
+        required: true,
+        valueFrom: (row) => getAgentCommissionRule(row).name || row.commissionRuleName
+      },
+      {
+        prop: 'commissionType',
+        label: '佣金类型',
+        type: 'select',
+        options: [
+          { label: '固定金额（元）', value: 'FIXED_AMOUNT' },
+          { label: '比例（百分比）', value: 'PERCENT' }
+        ],
+        required: true,
+        defaultValue: 'PERCENT',
+        valueFrom: (row) => getAgentCommissionType(row) || 'PERCENT'
+      },
+      {
+        prop: 'percentCommissionValue',
+        label: '比例值(%)',
+        type: 'number',
+        valueFrom: (row) =>
+          getAgentCommissionType(row) === 'PERCENT'
+            ? getAgentCommissionValue(row, 'PERCENT')
+            : undefined,
+        required: ({ formData }) => formData.commissionType === 'PERCENT',
+        show: ({ formData }) => formData.commissionType === 'PERCENT'
+      },
+      {
+        prop: 'fixedCommissionValue',
+        label: '固定值(元)',
+        type: 'number',
+        unit: 'yuan',
+        valueFrom: (row) =>
+          getAgentCommissionType(row) === 'FIXED_AMOUNT'
+            ? getAgentCommissionValue(row, 'FIXED_AMOUNT')
+            : undefined,
+        required: ({ formData }) => formData.commissionType === 'FIXED_AMOUNT',
+        show: ({ formData }) => formData.commissionType === 'FIXED_AMOUNT'
+      },
+      {
+        prop: 'status',
+        label: '状态',
+        type: 'select',
+        options: commonStatusOptions,
+        defaultValue: 0,
+        valueFrom: (row) => getAgentCommissionRule(row).status ?? 0
+      },
+      {
+        prop: 'startTime',
+        label: '开始时间',
+        type: 'datetime',
+        valueFrom: (row) =>
+          getAgentCommissionRule(row).startTime ||
+          row.commissionRuleStartTime ||
+          row.ruleStartTime ||
+          row.startTime
+      },
+      {
+        prop: 'endTime',
+        label: '结束时间',
+        type: 'datetime',
+        valueFrom: (row) =>
+          getAgentCommissionRule(row).endTime ||
+          row.commissionRuleEndTime ||
+          row.ruleEndTime ||
+          row.endTime
+      },
+      {
+        prop: 'remark',
+        label: '备注',
+        type: 'textarea',
+        span: 24,
+        valueFrom: (row) => getAgentCommissionRule(row).remark || row.commissionRuleRemark
+      }
+    ],
+    api: (row, data) => {
+      const { fixedCommissionValue, percentCommissionValue, ...ruleData } = data
+      const commissionValue =
+        data.commissionType === 'FIXED_AMOUNT' ? fixedCommissionValue : percentCommissionValue
+      return CruiseAgentApi.saveCommissionRule({ agentId: row.id, ...ruleData, commissionValue })
+    }
+  }
+]
 
 const agentSearchFields: CruiseField[] = [
   { prop: 'keyword', label: '关键词', placeholder: '代理商名称 / 编码 / 手机号 / 联系人' },
-  statusSearchField()
+  statusSearchField('agent')
 ]
 
 const agentFormFields: CruiseField[] = [
@@ -1019,9 +1134,9 @@ const agentFormFields: CruiseField[] = [
   },
   {
     prop: 'status',
-    label: '启用状态',
+    label: '启动状态',
     type: 'select',
-    options: commonStatusOptions,
+    options: agentStatusOptions,
     required: true
   },
   { prop: 'remark', label: '备注', type: 'textarea', span: 24 }
@@ -1033,8 +1148,92 @@ const agentBaseColumns: CruiseColumn[] = [
   { prop: 'phone', label: '手机号', width: 130 },
   { prop: 'contactName', label: '联系人', width: 110 },
   { prop: 'commissionMode', label: '默认佣金模式', width: 130 },
-  { prop: 'status', label: '启用状态', type: 'status', statusType: 'common', width: 110 }
+  { prop: 'status', label: '启动状态', type: 'status', statusType: 'agent', width: 110 }
 ]
+
+const agentCommissionTypeLabelMap: Record<string, string> = {
+  PERCENT: '比例',
+  FIXED_AMOUNT: '固定佣金'
+}
+
+const normalizeAgentCommissionType = (value: any) => {
+  const text = String(value || '').trim()
+  if (text === '比例' || text === '百分比' || text.includes('比例')) return 'PERCENT'
+  if (text === '固定佣金' || text === '固定金额' || text.includes('固定')) return 'FIXED_AMOUNT'
+  return text
+}
+
+const getAgentCommissionRule = (row: Record<string, any>) =>
+  row.commissionRule && typeof row.commissionRule === 'object' ? row.commissionRule : {}
+
+const hasDisplayValue = (value: any) => value !== undefined && value !== null && value !== ''
+
+const getAgentCommissionType = (row: Record<string, any>) => {
+  const rule = getAgentCommissionRule(row)
+  return normalizeAgentCommissionType(
+    rule.commissionType || row.commissionType || row.commissionMode
+  )
+}
+
+const getAgentCommissionValue = (row: Record<string, any>, type: string) => {
+  const rule = getAgentCommissionRule(row)
+  if (hasDisplayValue(rule.commissionValue)) return rule.commissionValue
+  if (type === 'PERCENT') {
+    return row.percentCommissionValue ?? row.commissionRate ?? row.commissionValue
+  }
+  if (type === 'FIXED_AMOUNT') {
+    return row.fixedCommissionValue ?? row.commissionValue
+  }
+  return row.commissionValue
+}
+
+const formatAgentCommissionValue = (type: string, value: any) => {
+  if (!hasDisplayValue(value)) return '-'
+  if (type === 'PERCENT') {
+    const text = String(value).trim()
+    return text.endsWith('%') ? text : `${text}%`
+  }
+  if (type === 'FIXED_AMOUNT') {
+    return formatMoney(value)
+  }
+  return String(value)
+}
+
+const normalizeAgentRow = (row: Record<string, any>) => {
+  const rule = getAgentCommissionRule(row)
+  const type = getAgentCommissionType(row)
+  const typeLabel = agentCommissionTypeLabelMap[type] || '-'
+  return {
+    ...row,
+    name: row.name || row.agentName,
+    code: row.code || row.agentCode || row.recordNo,
+    phone: row.phone || row.mobile,
+    commissionType: type,
+    commissionMode:
+      agentCommissionTypeLabelMap[row.commissionMode] || row.commissionMode || typeLabel,
+    commissionRuleTypeLabel: typeLabel,
+    commissionRuleValueLabel: formatAgentCommissionValue(type, getAgentCommissionValue(row, type)),
+    commissionRuleStartTime:
+      rule.startTime || row.commissionRuleStartTime || row.ruleStartTime || row.startTime,
+    commissionRuleEndTime: rule.endTime || row.commissionRuleEndTime || row.ruleEndTime || row.endTime
+  }
+}
+
+const buildCommissionRuleLabel = (row: Record<string, any>) => {
+  const type = getAgentCommissionType(row)
+  const typeLabel = row.commissionRuleTypeLabel || agentCommissionTypeLabelMap[type] || '-'
+  const valueLabel =
+    row.commissionRuleValueLabel || formatAgentCommissionValue(type, getAgentCommissionValue(row, type))
+  return typeLabel === '-' ? '-' : `${typeLabel} / ${valueLabel}`
+}
+
+const normalizeCommissionRow = (row: Record<string, any>) => ({
+  ...row,
+  userName: row.userName || row.userNameSnapshot || row.memberName || '-',
+  agentCode: row.agentCode || row.agentCodeSnapshot || row.code || row.agentNo || '-',
+  agentName: row.agentName || row.agentNameSnapshot || row.name || '-',
+  commissionRuleLabel: row.commissionRuleLabel || buildCommissionRuleLabel(row)
+})
 
 export const cruisePageConfigs: Record<CruisePageKey, CruisePageConfig> = {
   ship: {
@@ -2408,7 +2607,7 @@ export const cruisePageConfigs: Record<CruisePageKey, CruisePageConfig> = {
   },
   agentList: {
     title: '代理商列表',
-    subtitle: '维护代理商基础资料、联系方式、默认佣金模式和启用状态。',
+    subtitle: '维护代理商基础资料、联系方式、默认佣金模式和启动状态。',
     permissionPrefix: 'cruise:agent',
     rowKey: 'id',
     addButtonText: '新增代理商',
@@ -2416,15 +2615,23 @@ export const cruisePageConfigs: Record<CruisePageKey, CruisePageConfig> = {
     canDelete: () => false,
     searchFields: agentSearchFields,
     formFields: agentFormFields,
-    columns: agentBaseColumns,
+    columns: [
+      ...agentBaseColumns,
+      { prop: 'commissionRuleTypeLabel', label: '佣金类型', width: 110 },
+      { prop: 'commissionRuleValueLabel', label: '佣金值', width: 120 },
+      { prop: 'commissionRuleStartTime', label: '规则开始时间', type: 'date', width: 180 },
+      { prop: 'commissionRuleEndTime', label: '规则结束时间', type: 'date', width: 180 }
+    ],
+    normalizeRow: normalizeAgentRow,
+    operationWidth: 420,
     actions: [
       {
         label: '启动',
         type: 'success',
         permission: 'cruise:agent:update',
-        successText: '代理商已启用',
+        successText: '代理商已启动',
         visible: ({ row }) => !isShelfEnabled(row.status),
-        api: (row) => CruiseAgentApi.updateStatus(row.id, 0)
+        api: (row) => CruiseAgentApi.updateStatus(row.id, 'ENABLED')
       },
       {
         label: '关闭',
@@ -2432,8 +2639,10 @@ export const cruisePageConfigs: Record<CruisePageKey, CruisePageConfig> = {
         permission: 'cruise:agent:update',
         successText: '代理商已关闭',
         visible: ({ row }) => isShelfEnabled(row.status),
-        api: (row) => CruiseAgentApi.updateStatus(row.id, 1)
-      }
+        api: (row) => CruiseAgentApi.updateStatus(row.id, 'DISABLED')
+      },
+      ...agentQrCodeActions,
+      ...agentCommissionRuleActions
     ]
   },
   agentQrCode: {
@@ -2477,7 +2686,7 @@ export const cruisePageConfigs: Record<CruisePageKey, CruisePageConfig> = {
   },
   agentCommissionRule: {
     title: '佣金规则配置',
-    subtitle: '围绕代理商维护产品级佣金规则，产品由航线、航期和舱型共同确定。',
+    subtitle: '围绕代理商维护佣金规则，支持按比例或固定金额配置。',
     permissionPrefix: 'cruise:agent',
     rowKey: 'id',
     readonly: true,
@@ -2492,38 +2701,89 @@ export const cruisePageConfigs: Record<CruisePageKey, CruisePageConfig> = {
         permission: 'cruise:commission-rule:update',
         successText: '佣金规则已保存',
         fields: [
-          { prop: 'name', label: '规则名称', required: true },
+          {
+            prop: 'name',
+            label: '规则名称',
+            required: true,
+            valueFrom: (row) => getAgentCommissionRule(row).name || row.commissionRuleName
+          },
           {
             prop: 'commissionType',
             label: '佣金类型',
             type: 'select',
             options: [
-              { label: '固定金额（分）', value: 'FIXED_AMOUNT' },
-              { label: '比例（万分比）', value: 'PERCENT' }
+              { label: '固定金额（元）', value: 'FIXED_AMOUNT' },
+              { label: '比例（百分比）', value: 'PERCENT' }
             ],
             required: true,
-            defaultValue: 'PERCENT'
+            defaultValue: 'PERCENT',
+            valueFrom: (row) => getAgentCommissionType(row) || 'PERCENT'
           },
-          { prop: 'commissionValue', label: '佣金值（分/万分比）', type: 'number', required: true },
           {
-            prop: 'scheduleCabinId',
-            label: '产品（航线+航期+舱型）',
-            type: 'select',
-            optionsApi: loadScheduleCabinProductOptions,
-            required: true
+            prop: 'percentCommissionValue',
+            label: '比例值(%)',
+            type: 'number',
+            valueFrom: (row) =>
+              getAgentCommissionType(row) === 'PERCENT'
+                ? getAgentCommissionValue(row, 'PERCENT')
+                : undefined,
+            required: ({ formData }) => formData.commissionType === 'PERCENT',
+            show: ({ formData }) => formData.commissionType === 'PERCENT'
+          },
+          {
+            prop: 'fixedCommissionValue',
+            label: '固定值(元)',
+            type: 'number',
+            unit: 'yuan',
+            valueFrom: (row) =>
+              getAgentCommissionType(row) === 'FIXED_AMOUNT'
+                ? getAgentCommissionValue(row, 'FIXED_AMOUNT')
+                : undefined,
+            required: ({ formData }) => formData.commissionType === 'FIXED_AMOUNT',
+            show: ({ formData }) => formData.commissionType === 'FIXED_AMOUNT'
           },
           {
             prop: 'status',
             label: '状态',
             type: 'select',
             options: commonStatusOptions,
-            defaultValue: 0
+            defaultValue: 0,
+            valueFrom: (row) => getAgentCommissionRule(row).status ?? 0
           },
-          { prop: 'startTime', label: '开始时间', type: 'datetime' },
-          { prop: 'endTime', label: '结束时间', type: 'datetime' },
-          { prop: 'remark', label: '备注', type: 'textarea', span: 24 }
+          {
+            prop: 'startTime',
+            label: '开始时间',
+            type: 'datetime',
+            valueFrom: (row) =>
+              getAgentCommissionRule(row).startTime ||
+              row.commissionRuleStartTime ||
+              row.ruleStartTime ||
+              row.startTime
+          },
+          {
+            prop: 'endTime',
+            label: '结束时间',
+            type: 'datetime',
+            valueFrom: (row) =>
+              getAgentCommissionRule(row).endTime ||
+              row.commissionRuleEndTime ||
+              row.ruleEndTime ||
+              row.endTime
+          },
+          {
+            prop: 'remark',
+            label: '备注',
+            type: 'textarea',
+            span: 24,
+            valueFrom: (row) => getAgentCommissionRule(row).remark || row.commissionRuleRemark
+          }
         ],
-        api: (row, data) => CruiseAgentApi.saveCommissionRule({ agentId: row.id, ...data })
+        api: (row, data) => {
+          const { fixedCommissionValue, percentCommissionValue, ...ruleData } = data
+          const commissionValue =
+            data.commissionType === 'FIXED_AMOUNT' ? fixedCommissionValue : percentCommissionValue
+          return CruiseAgentApi.saveCommissionRule({ agentId: row.id, ...ruleData, commissionValue })
+        }
       }
     ]
   },
@@ -2535,20 +2795,61 @@ export const cruisePageConfigs: Record<CruisePageKey, CruisePageConfig> = {
     readonly: true,
     api: { getPage: CruiseAgentApi.getCommissionPage },
     searchFields: [
-      { prop: 'keyword', label: '关键词', placeholder: '佣金记录号 / 订单号 / 代理商' },
-      { prop: 'agentId', label: '代理ID', type: 'number' },
+      { prop: 'orderCreateTime', label: '下单时间', type: 'daterange' },
+      { prop: 'orderCompleteTime', label: '完成时间', type: 'daterange' },
+      { prop: 'agentCode', label: '代理商编码' },
+      { prop: 'agentName', label: '代理商名称' },
       statusSearchField('commission')
     ],
     formFields: [],
     columns: [
+      { prop: 'orderNo', label: '订单号', minWidth: 160 },
+      { prop: 'orderCreateTime', label: '下单时间', type: 'date', width: 180 },
+      { prop: 'orderCompleteTime', label: '完成时间', type: 'date', width: 180 },
+      { prop: 'userId', label: '用户ID', width: 100 },
+      { prop: 'userName', label: '用户名', width: 120 },
+      { prop: 'agentCode', label: '代理商编码', minWidth: 140 },
+      { prop: 'agentName', label: '代理商名称', minWidth: 150 },
+      { prop: 'commissionRuleLabel', label: '佣金规则', minWidth: 150 },
       { prop: 'recordNo', label: '佣金记录号', minWidth: 160 },
-      { prop: 'agentNameSnapshot', label: '代理商', minWidth: 160 },
-      { prop: 'agentId', label: '代理ID', width: 100 },
-      { prop: 'orderNo', label: '订单号', minWidth: 150 },
       { prop: 'orderAmount', label: '订单金额', type: 'money', width: 120 },
       { prop: 'commissionAmount', label: '佣金金额', type: 'money', width: 120 },
       { prop: 'status', label: '佣金状态', type: 'status', statusType: 'commission', width: 110 },
       { prop: 'generatedTime', label: '生成时间', type: 'date', width: 180 }
+    ],
+    normalizeRow: normalizeCommissionRow,
+    batchActions: [
+      {
+        label: '生成对账单',
+        type: 'primary',
+        permission: 'cruise:reconciliation:create',
+        successText: '已按所选佣金记录生成对账单',
+        fields: [
+          { prop: 'startDate', label: '对账开始日期', type: 'date' },
+          { prop: 'endDate', label: '对账结束日期', type: 'date' },
+          { prop: 'remark', label: '备注', type: 'textarea', span: 24 }
+        ],
+        api: (row, data, queryParams) => {
+          const selectedRows = Array.isArray(row.selectedRows) ? row.selectedRows : []
+          return CruiseAgentApi.createReconciliation({
+            ...data,
+            source: 'SELECTED_COMMISSION_RECORDS',
+            startDate: data.startDate || queryParams.orderCreateTime?.[0],
+            endDate: data.endDate || queryParams.orderCreateTime?.[1],
+            commissionRecordIds: selectedRows.map((item) => item.id),
+            recordNos: selectedRows.map((item) => item.recordNo).filter(Boolean),
+            agentIds: [...new Set(selectedRows.map((item) => item.agentId).filter(Boolean))],
+            agentCodes: [...new Set(selectedRows.map((item) => item.agentCode).filter(Boolean))],
+            agentNames: [...new Set(selectedRows.map((item) => item.agentName).filter(Boolean))],
+            commissionCount: selectedRows.length,
+            orderAmount: selectedRows.reduce((sum, item) => sum + Number(item.orderAmount || 0), 0),
+            commissionAmount: selectedRows.reduce(
+              (sum, item) => sum + Number(item.commissionAmount || 0),
+              0
+            )
+          })
+        }
+      }
     ],
     actions: [
       {

@@ -176,12 +176,6 @@ const remainingRouter: AppRouteRecordRaw[] = [
         meta: { title: '用户列表', icon: 'ep:user' }
       },
       {
-        path: 'customer-service/travel-confirm',
-        component: () => import('@/views/cruise/order/confirm/index.vue'),
-        name: 'CruiseCustomerServiceTravelConfirm',
-        meta: { title: '出行确认列表', icon: 'ep:checked' }
-      },
-      {
         path: 'customer-service/communication-log',
         component: () => import('@/views/cruise/customer-service/communication-log/index.vue'),
         name: 'CruiseCustomerServiceCommunicationLog',
@@ -212,12 +206,6 @@ const remainingRouter: AppRouteRecordRaw[] = [
             }
           },
           {
-            path: 'status',
-            component: () => import('@/views/cruise/order/confirm/index.vue'),
-            name: 'CruiseOrderStatusOperation',
-            meta: { title: '状态操作', icon: 'ep:operation' }
-          },
-          {
             path: 'price-diff',
             component: () => import('@/views/cruise/order/confirm/index.vue'),
             name: 'CruiseOrderPriceDiff',
@@ -228,12 +216,6 @@ const remainingRouter: AppRouteRecordRaw[] = [
             component: () => import('@/views/cruise/refund/index.vue'),
             name: 'CruiseRefundAudit',
             meta: { title: '退款审核', icon: 'ep:stamp' }
-          },
-          {
-            path: 'refund/execute',
-            component: () => import('@/views/cruise/refund/index.vue'),
-            name: 'CruiseRefundExecute',
-            meta: { title: '退款执行', icon: 'ep:wallet' }
           }
         ]
       },
@@ -266,18 +248,6 @@ const remainingRouter: AppRouteRecordRaw[] = [
             component: () => import('@/views/cruise/agent/list/index.vue'),
             name: 'CruiseAgentList',
             meta: { title: '代理商列表', icon: 'ep:user' }
-          },
-          {
-            path: 'qrcode',
-            component: () => import('@/views/cruise/agent/qrcode/index.vue'),
-            name: 'CruiseAgentQrCode',
-            meta: { title: '二维码操作', icon: 'ep:picture' }
-          },
-          {
-            path: 'commission-rule',
-            component: () => import('@/views/cruise/agent/commission-rule/index.vue'),
-            name: 'CruiseAgentCommissionRule',
-            meta: { title: '佣金规则配置', icon: 'ep:money' }
           },
           {
             path: 'reconciliation',

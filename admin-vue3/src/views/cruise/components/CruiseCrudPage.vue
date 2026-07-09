@@ -54,6 +54,15 @@
             :value="option.value"
           />
         </el-select>
+        <el-date-picker
+          v-else-if="field.type === 'daterange'"
+          v-model="queryParams[field.prop]"
+          type="daterange"
+          value-format="YYYY-MM-DD"
+          start-placeholder="开始日期"
+          end-placeholder="结束日期"
+          class="!w-280px"
+        />
         <el-input-number
           v-else-if="field.type === 'number'"
           v-model="queryParams[field.prop]"
@@ -88,7 +97,32 @@
   </ContentWrap>
 
   <ContentWrap>
-    <el-table v-loading="loading" :data="list" stripe border>
+    <div v-if="config.batchActions?.length" class="cruise-batch-toolbar">
+      <span>已选 {{ selectedRows.length }} 条</span>
+      <el-button
+        v-for="action in config.batchActions"
+        :key="action.label"
+        :type="action.type || 'primary'"
+        :disabled="!selectedRows.length"
+        @click="handleBatchAction(action)"
+        v-hasPermi="[getActionPermission(action, selectedRows[0] || {})]"
+      >
+        {{ action.label }}
+      </el-button>
+    </div>
+    <el-table
+      v-loading="loading"
+      :data="list"
+      stripe
+      border
+      @selection-change="handleSelectionChange"
+    >
+      <el-table-column
+        v-if="config.batchActions?.length"
+        type="selection"
+        width="48"
+        align="center"
+      />
       <el-table-column
         v-for="column in config.columns"
         :key="column.prop"
@@ -132,7 +166,7 @@
         v-if="showOperationColumn"
         label="操作"
         align="center"
-        width="280"
+        :width="config.operationWidth || 280"
         fixed="right"
       >
         <template #default="{ row }">
@@ -503,12 +537,17 @@
       </div>
     </template>
   </el-dialog>
-  <el-dialog :title="actionDialogTitle" v-model="actionDialogVisible" width="680px">
+  <el-dialog
+    :title="actionDialogTitle"
+    v-model="actionDialogVisible"
+    width="760px"
+    class="cruise-action-dialog"
+  >
     <el-form
       ref="actionFormRef"
       :model="actionFormData"
       :rules="actionFormRules"
-      label-width="128px"
+      label-width="96px"
     >
       <el-row :gutter="12">
         <el-col v-for="field in currentActionFields" :key="field.prop" :span="field.span || 12">
@@ -667,6 +706,7 @@ const route = useRoute()
 const router = useRouter()
 const loading = ref(false)
 const list = ref<Record<string, any>[]>([])
+const selectedRows = ref<Record<string, any>[]>([])
 const total = ref(0)
 const queryParams = reactive<Record<string, any>>({
   pageNo: 1,
@@ -720,7 +760,8 @@ const loadFieldOptions = async () => {
   const fields = [
     ...config.searchFields,
     ...config.formFields,
-    ...(config.actions || []).flatMap((action) => action.fields || [])
+    ...(config.actions || []).flatMap((action) => action.fields || []),
+    ...(config.batchActions || []).flatMap((action) => action.fields || [])
   ]
   const optionFields = fields.filter((field) => field.optionsApi)
   await Promise.all(
@@ -793,6 +834,7 @@ const getList = async () => {
     const data = await api.getPage(buildQueryParams() as any)
     const rows = data?.list || []
     list.value = rows.map((row: Record<string, any>) => normalizeRow(row))
+    selectedRows.value = []
     total.value = Number(data?.total || 0)
   } catch (error) {
     list.value = []
@@ -1099,6 +1141,10 @@ const canDeleteRow = (row: Record<string, any>) => {
 const visibleActions = (row: Record<string, any>) =>
   (config.actions || []).filter((action) => !action.visible || action.visible({ row, queryParams }))
 
+const handleSelectionChange = (rows: Record<string, any>[]) => {
+  selectedRows.value = rows
+}
+
 const showOperationColumn = computed(
   () => Boolean(getApi().get) || !config.readonly || Boolean(config.actions?.length)
 )
@@ -1131,7 +1177,11 @@ const currentActionRow = ref<Record<string, any>>({})
 const actionFormData = reactive<Record<string, any>>({})
 const actionFormRef = ref()
 
-const currentActionFields = computed(() => currentAction.value?.fields || [])
+const currentActionFields = computed(() =>
+  (currentAction.value?.fields || []).filter(
+    (field) => !field.show || field.show({ queryParams, formData: actionFormData })
+  )
+)
 const actionDialogTitle = computed(() => currentAction.value?.label || '操作')
 const actionFormRules = computed(() => buildRules(currentActionFields.value, actionFormData))
 
@@ -1169,16 +1219,43 @@ const executeAction = async (
   }
 }
 
+const openActionDialog = (action: CruiseAction, row: Record<string, any>) => {
+  currentAction.value = action
+  currentActionRow.value = row
+  resetActionFormData(action)
+  actionDialogVisible.value = true
+}
+
 const handleAction = async (action: CruiseAction, row: Record<string, any>) => {
   if (action.route) {
     await router.push(action.route({ row, queryParams }) as any)
     return
   }
   if (action.fields?.length) {
-    currentAction.value = action
-    currentActionRow.value = row
-    resetActionFormData(action)
-    actionDialogVisible.value = true
+    openActionDialog(action, row)
+    return
+  }
+  if (action.confirmText) {
+    await message.confirm(action.confirmText)
+  }
+  await executeAction(action, row, {})
+}
+
+const buildBatchActionRow = () => ({
+  selectedRows: selectedRows.value,
+  selectedRowIds: selectedRows.value.map((row) => row.id),
+  selectedRecordNos: selectedRows.value.map((row) => row.recordNo).filter(Boolean),
+  agentId: selectedRows.value[0]?.agentId
+})
+
+const handleBatchAction = async (action: CruiseAction) => {
+  if (!selectedRows.value.length) {
+    message.warning('请先选择佣金记录')
+    return
+  }
+  const row = buildBatchActionRow()
+  if (action.fields?.length) {
+    openActionDialog(action, row)
     return
   }
   if (action.confirmText) {
@@ -1399,6 +1476,14 @@ onMounted(async () => {
   font-size: 12px;
   line-height: 1.6;
   color: var(--el-text-color-secondary);
+}
+
+:deep(.cruise-action-dialog) {
+  max-width: calc(100vw - 32px);
+}
+
+:deep(.cruise-action-dialog .el-form-item__label) {
+  white-space: nowrap;
 }
 
 :deep(.cruise-publish-dialog) {
@@ -1622,6 +1707,13 @@ onMounted(async () => {
   }
 }
 
+.cruise-batch-toolbar {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 12px;
+  color: #606266;
+}
 .cruise-dialog-footer {
   display: flex;
   justify-content: flex-end;
