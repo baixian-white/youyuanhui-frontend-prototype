@@ -74,6 +74,10 @@ export default ({command, mode}: ConfigEnv): UserConfig => {
             extensions: ['.mjs', '.js', '.ts', '.jsx', '.tsx', '.json', '.scss', '.css'],
             alias: [
                 {
+                    find: 'qs',
+                    replacement: pathResolve('node_modules/qs/dist/qs.js')
+                },
+                {
                     find: /\@\//,
                     replacement: `${pathResolve('src')}/`
                 }

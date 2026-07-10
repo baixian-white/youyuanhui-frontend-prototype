@@ -13,3 +13,4 @@ unpackage/
 *.local.private
 .DS_Store
 Thumbs.db
+.code_deploy/
