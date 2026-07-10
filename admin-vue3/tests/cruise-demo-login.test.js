@@ -37,7 +37,7 @@ test('admin demo mode mocks login shell bootstrap requests', () => {
   const loginFormSource = readSource('src/views/Login/components/LoginForm.vue')
 
   assert.match(tenantApiSource, /isCruiseDemoMode/)
-  assert.match(tenantApiSource, /Promise\.resolve\(\[\{ id: 1, name: '游园荟' \}\]\)/)
+  assert.match(tenantApiSource, /Promise\.resolve\(\[\{ id: 1, name: '邮轮荟' \}\]\)/)
   assert.match(notifyApiSource, /isCruiseDemoMode/)
   assert.match(notifyApiSource, /getUnreadNotifyMessageList[\s\S]*Promise\.resolve\(\[\]\)/)
   assert.match(notifyApiSource, /getUnreadNotifyMessageCount[\s\S]*Promise\.resolve\(0\)/)

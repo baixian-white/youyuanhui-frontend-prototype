@@ -98,6 +98,12 @@ const remainingRouter: AppRouteRecordRaw[] = [
             component: () => import('@/views/cruise/product/publish/index.vue'),
             name: 'CruiseProductPublish',
             meta: { title: '发布管理', icon: 'ep:promotion' }
+          },
+          {
+            path: 'inventory',
+            component: () => import('@/views/cruise/product/inventory/index.vue'),
+            name: 'CruiseProductInventory',
+            meta: { title: '库存管理', icon: 'ep:box' }
           }
         ]
       },

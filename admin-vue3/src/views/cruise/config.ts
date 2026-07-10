@@ -48,6 +48,7 @@ export type CruisePageKey =
   | 'agentReconciliation'
   | 'agentSettlement'
   | 'productPublish'
+  | 'productInventory'
 
 export interface CruiseOption {
   label: string
@@ -221,6 +222,82 @@ const downloadAgentQrCode = async (row: Record<string, any>) => {
   document.body.appendChild(link)
   link.click()
   document.body.removeChild(link)
+}
+
+const excelText = (value: any) => {
+  const text = value === undefined || value === null || value === '' ? '-' : String(value)
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+}
+
+const downloadExcelFile = (filename: string, tableHtml: string) => {
+  if (typeof document === 'undefined') return
+  const html = `<!DOCTYPE html><html><head><meta charset="UTF-8" /></head><body>${tableHtml}</body></html>`
+  const blob = new Blob([html], { type: 'application/vnd.ms-excel;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  document.body.removeChild(link)
+  URL.revokeObjectURL(url)
+}
+
+const commissionStatusLabel = (status: any) =>
+  commissionStatusOptions.find((item) => String(item.value) === String(status))?.label || status || '-'
+
+const exportReconciliationExcel = async (row: Record<string, any>) => {
+  const selectedRows = Array.isArray(row.selectedRows) ? row.selectedRows : []
+  if (!selectedRows.length) return
+  const columns = [
+    ['orderNo', '订单号'],
+    ['orderTypeLabel', '订单类型'],
+    ['cabinNameSnapshot', '仓型名称'],
+    ['orderCreateTime', '下单时间'],
+    ['orderCompleteTime', '完成时间'],
+    ['userId', '用户ID'],
+    ['userName', '用户名'],
+    ['agentCode', '代理商编码'],
+    ['agentName', '代理商名称'],
+    ['commissionRuleLabel', '佣金规则'],
+    ['recordNo', '佣金记录号'],
+    ['orderAmount', '订单金额'],
+    ['commissionAmount', '佣金金额'],
+    ['status', '佣金状态'],
+    ['generatedTime', '生成时间']
+  ]
+  const cellValue = (item: Record<string, any>, key: string) => {
+    if (key === 'orderAmount' || key === 'commissionAmount') return formatMoney(item[key])
+    if (key === 'status') return commissionStatusLabel(item[key])
+    return item[key]
+  }
+  const headerHtml = columns.map(([, label]) => `<th>${excelText(label)}</th>`).join('')
+  const rowsHtml = selectedRows
+    .map(
+      (item) =>
+        `<tr>${columns
+          .map(([key]) => `<td style="mso-number-format:'\\@';">${excelText(cellValue(item, key))}</td>`)
+          .join('')}</tr>`
+    )
+    .join('')
+  const totalOrderAmount = selectedRows.reduce((sum, item) => sum + Number(item.orderAmount || 0), 0)
+  const totalCommissionAmount = selectedRows.reduce(
+    (sum, item) => sum + Number(item.commissionAmount || 0),
+    0
+  )
+  const totalHtml = `<tr><td>合计</td><td colspan="10">共 ${selectedRows.length} 条</td><td>${excelText(
+    formatMoney(totalOrderAmount)
+  )}</td><td>${excelText(formatMoney(totalCommissionAmount))}</td><td></td><td></td></tr>`
+  const tableHtml = `<table border="1"><thead><tr>${headerHtml}</tr></thead><tbody>${rowsHtml}${totalHtml}</tbody></table>`
+  const timestamp = new Date()
+    .toISOString()
+    .replace(/[-:T]/g, '')
+    .slice(0, 14)
+  downloadExcelFile(`对账单_${timestamp}.xls`, tableHtml)
 }
 
 const normalizeImageUrls = (value: any): string[] => {
@@ -969,6 +1046,11 @@ const agentCommissionModeOptions = [
   { label: '比例', value: 'PERCENT' }
 ]
 
+const reconciliationStatusOptions = [
+  { label: '未对账', value: 'UNRECONCILED' },
+  { label: '已对账', value: 'RECONCILED' }
+]
+
 const settlementMethodOptions = [
   { label: '线上打款', value: 'ONLINE_TRANSFER' },
   { label: '线下登记', value: 'OFFLINE_REGISTER' }
@@ -1025,7 +1107,7 @@ const agentQrCodeActions: CruiseAction[] = [
 
 const agentCommissionRuleActions: CruiseAction[] = [
   {
-    label: '配置佣金规则',
+    label: '配置默认佣金规则',
     type: 'warning',
     permission: 'cruise:commission-rule:update',
     successText: '佣金规则已保存',
@@ -1151,10 +1233,20 @@ const agentBaseColumns: CruiseColumn[] = [
   { prop: 'status', label: '启动状态', type: 'status', statusType: 'agent', width: 110 }
 ]
 
+const agentSettlementColumns: CruiseColumn[] = [
+  { prop: 'settlementNo', label: '结算单号', minWidth: 160 },
+  { prop: 'agentName', label: '代理商名称', minWidth: 180 },
+  { prop: 'agentCode', label: '代理商编号', minWidth: 150 },
+  { prop: 'settlementTime', label: '结算时间', type: 'date', width: 180 },
+  { prop: 'settlementAmount', label: '结算金额', type: 'money', width: 130 },
+  { prop: 'settlementStatus', label: '结算状态', type: 'status', statusType: 'common', width: 110 }
+]
+
 const agentCommissionTypeLabelMap: Record<string, string> = {
   PERCENT: '比例',
   FIXED_AMOUNT: '固定佣金'
 }
+
 
 const normalizeAgentCommissionType = (value: any) => {
   const text = String(value || '').trim()
@@ -1219,6 +1311,23 @@ const normalizeAgentRow = (row: Record<string, any>) => {
   }
 }
 
+const getSettlementStatus = (row: Record<string, any>) => {
+  const status = String(row.settlementStatus || row.settlementStatusValue || '').trim()
+  if (status === 'SETTLED' || status === '已结算') return 'SETTLED'
+  if (status === 'UNSETTLED' || status === '未结算') return 'UNSETTLED'
+  return row.settled === true ? 'SETTLED' : 'UNSETTLED'
+}
+
+const normalizeSettlementRow = (row: Record<string, any>) => ({
+  ...row,
+  settlementNo: row.settlementNo || row.recordNo || '-',
+  agentName: row.agentName || row.name || '-',
+  agentCode: row.agentCode || row.code || '-',
+  settlementTime: row.settlementTime || row.createTime,
+  settlementAmount: row.settlementAmount ?? row.amount ?? row.commissionAmount ?? 0,
+  settlementStatus: getSettlementStatus(row)
+})
+
 const buildCommissionRuleLabel = (row: Record<string, any>) => {
   const type = getAgentCommissionType(row)
   const typeLabel = row.commissionRuleTypeLabel || agentCommissionTypeLabelMap[type] || '-'
@@ -1229,7 +1338,13 @@ const buildCommissionRuleLabel = (row: Record<string, any>) => {
 
 const normalizeCommissionRow = (row: Record<string, any>) => ({
   ...row,
+  reconciliationStatus:
+    row.reconciliationStatus ||
+    (['10', 'PENDING_RECONCILIATION'].includes(String(row.status)) ? 'UNRECONCILED' : 'RECONCILED'),
   userName: row.userName || row.userNameSnapshot || row.memberName || '-',
+  orderTypeLabel: '航线订单',
+  cabinNameSnapshot:
+    row.cabinNameSnapshot || row.cabinTypeNameSnapshot || row.cabinTypeName || row.cabinName || '-',
   agentCode: row.agentCode || row.agentCodeSnapshot || row.code || row.agentNo || '-',
   agentName: row.agentName || row.agentNameSnapshot || row.name || '-',
   commissionRuleLabel: row.commissionRuleLabel || buildCommissionRuleLabel(row)
@@ -1877,6 +1992,76 @@ export const cruisePageConfigs: Record<CruisePageKey, CruisePageConfig> = {
     ],
     statCards: [
       { label: '已配置产品', prop: 'totalCabins', suffix: '个' },
+      { label: '可售库存', prop: 'availableStock', suffix: '位' }
+    ]
+  },
+  productInventory: {
+    title: '库存管理',
+    subtitle: '按产品维度查看航线、航期、仓型和库存变化，支持快速编辑总库存与可售库存。',
+    permissionPrefix: 'cruise:schedule-cabin',
+    rowKey: 'productUniqueId',
+    api: CruiseScheduleCabinApi,
+    canCreate: () => false,
+    canDelete: () => false,
+    buildSubmitData: (formData) => clean(pick(formData, ['id', 'totalSeats', 'remainingSeats'])),
+    searchFields: [
+      { prop: 'keyword', label: '关键字', placeholder: '产品编号 / 航线名 / 航期 / 仓型' },
+      { prop: 'routeId', label: '航线', type: 'select', optionsApi: loadRouteOptions },
+      { prop: 'scheduleId', label: '航期', type: 'select', optionsApi: loadScheduleOptions }
+    ],
+    formFields: [
+      { prop: 'productUniqueId', label: '产品编号', disabled: true, span: 24 },
+      { prop: 'routeName', label: '航线名', disabled: true },
+      { prop: 'scheduleNo', label: '航期', disabled: true },
+      { prop: 'cabinNameSnapshot', label: '仓型', disabled: true },
+      { prop: 'totalSeats', label: '总库存', type: 'number', required: true },
+      { prop: 'remainingSeats', label: '可售库存', type: 'number', required: true },
+      { prop: 'soldSeats', label: '已售', type: 'number', disabled: true },
+      { prop: 'remainingStock', label: '剩余库存', type: 'number', disabled: true }
+    ],
+    columns: [
+      { prop: 'productUniqueId', label: '产品编号', minWidth: 160 },
+      { prop: 'routeName', label: '航线名', minWidth: 180 },
+      { prop: 'scheduleNo', label: '航期', minWidth: 140 },
+      { prop: 'cabinNameSnapshot', label: '仓型', minWidth: 130 },
+      { prop: 'totalSeats', label: '总库存', width: 100 },
+      { prop: 'remainingSeats', label: '可售库存', width: 110 },
+      { prop: 'soldSeats', label: '已售', width: 90 },
+      { prop: 'remainingStock', label: '剩余库存', width: 110 }
+    ],
+    normalizeRow: (row) => {
+      const cabinName =
+        row.cabinNameSnapshot || row.cabinTypeNameSnapshot || row.cabinTypeName || '-'
+      const routeName = row.routeName || row.routeNameSnapshot || `航线#${row.routeId || '-'}`
+      const scheduleNo = row.scheduleNo || row.scheduleCode || `航期#${row.scheduleId || '-'}`
+      const totalSeats = Math.max(0, Number(row.totalSeats ?? row.totalInventory ?? 0))
+      const availableSeats = Math.max(
+        0,
+        Number(row.remainingSeats ?? row.availableSeats ?? row.availableInventory ?? 0)
+      )
+      const soldSeats = Math.max(
+        0,
+        Number(row.soldSeats ?? row.soldInventory ?? totalSeats - availableSeats)
+      )
+      const remainingStock = Math.max(
+        0,
+        Number(row.remainingStock ?? row.leftSeats ?? totalSeats - soldSeats)
+      )
+      return {
+        ...row,
+        productUniqueId:
+          row.productUniqueId || `${row.routeId || '-'}_${row.scheduleId || '-'}_${row.id || '-'}`,
+        routeName,
+        scheduleNo,
+        cabinNameSnapshot: cabinName,
+        totalSeats,
+        remainingSeats: availableSeats,
+        soldSeats,
+        remainingStock
+      }
+    },
+    statCards: [
+      { label: '产品库存项', prop: 'totalCabins', suffix: '个' },
       { label: '可售库存', prop: 'availableStock', suffix: '位' }
     ]
   },
@@ -2696,7 +2881,7 @@ export const cruisePageConfigs: Record<CruisePageKey, CruisePageConfig> = {
     columns: agentBaseColumns,
     actions: [
       {
-        label: '配置佣金规则',
+        label: '配置默认佣金规则',
         type: 'warning',
         permission: 'cruise:commission-rule:update',
         successText: '佣金规则已保存',
@@ -2789,7 +2974,7 @@ export const cruisePageConfigs: Record<CruisePageKey, CruisePageConfig> = {
   },
   agentReconciliation: {
     title: '对账管理',
-    subtitle: '查看佣金记录并发起补生成佣金、创建对账单等对账动作。',
+    subtitle: '查看佣金记录并修改佣金规则、创建对账单等对账动作。',
     permissionPrefix: 'cruise:commission-record',
     rowKey: 'id',
     readonly: true,
@@ -2799,11 +2984,18 @@ export const cruisePageConfigs: Record<CruisePageKey, CruisePageConfig> = {
       { prop: 'orderCompleteTime', label: '完成时间', type: 'daterange' },
       { prop: 'agentCode', label: '代理商编码' },
       { prop: 'agentName', label: '代理商名称' },
+      { prop: 'reconciliationStatus', label: '对账状态', type: 'select', options: reconciliationStatusOptions },
       statusSearchField('commission')
     ],
     formFields: [],
+    statCards: [
+      { label: '总订单金额', prop: 'totalOrderAmount' },
+      { label: '总佣金金额', prop: 'totalCommissionAmount' }
+    ],
     columns: [
       { prop: 'orderNo', label: '订单号', minWidth: 160 },
+      { prop: 'orderTypeLabel', label: '订单类型', width: 110 },
+      { prop: 'cabinNameSnapshot', label: '仓型名称', minWidth: 150 },
       { prop: 'orderCreateTime', label: '下单时间', type: 'date', width: 180 },
       { prop: 'orderCompleteTime', label: '完成时间', type: 'date', width: 180 },
       { prop: 'userId', label: '用户ID', width: 100 },
@@ -2814,51 +3006,151 @@ export const cruisePageConfigs: Record<CruisePageKey, CruisePageConfig> = {
       { prop: 'recordNo', label: '佣金记录号', minWidth: 160 },
       { prop: 'orderAmount', label: '订单金额', type: 'money', width: 120 },
       { prop: 'commissionAmount', label: '佣金金额', type: 'money', width: 120 },
+      { prop: 'reconciliationStatus', label: '对账状态', type: 'status', statusType: 'reconciliation', width: 110 },
       { prop: 'status', label: '佣金状态', type: 'status', statusType: 'commission', width: 110 },
       { prop: 'generatedTime', label: '生成时间', type: 'date', width: 180 }
     ],
     normalizeRow: normalizeCommissionRow,
     batchActions: [
       {
-        label: '生成对账单',
+        label: '生成结算单',
         type: 'primary',
-        permission: 'cruise:reconciliation:create',
-        successText: '已按所选佣金记录生成对账单',
-        fields: [
-          { prop: 'startDate', label: '对账开始日期', type: 'date' },
-          { prop: 'endDate', label: '对账结束日期', type: 'date' },
-          { prop: 'remark', label: '备注', type: 'textarea', span: 24 }
-        ],
-        api: (row, data, queryParams) => {
+        permission: 'cruise:settlement:create',
+        successText: '结算单已生成',
+        api: (row) => {
           const selectedRows = Array.isArray(row.selectedRows) ? row.selectedRows : []
-          return CruiseAgentApi.createReconciliation({
-            ...data,
+          const uniqueText = (key: string) =>
+            [...new Set(selectedRows.map((item) => item[key]).filter(Boolean).map(String))].join('、')
+          const now = new Date().toISOString().slice(0, 19).replace('T', ' ')
+          return CruiseAgentApi.createSettlement({
+            settlementNo: `JS${Date.now()}`,
             source: 'SELECTED_COMMISSION_RECORDS',
-            startDate: data.startDate || queryParams.orderCreateTime?.[0],
-            endDate: data.endDate || queryParams.orderCreateTime?.[1],
-            commissionRecordIds: selectedRows.map((item) => item.id),
-            recordNos: selectedRows.map((item) => item.recordNo).filter(Boolean),
-            agentIds: [...new Set(selectedRows.map((item) => item.agentId).filter(Boolean))],
-            agentCodes: [...new Set(selectedRows.map((item) => item.agentCode).filter(Boolean))],
-            agentNames: [...new Set(selectedRows.map((item) => item.agentName).filter(Boolean))],
-            commissionCount: selectedRows.length,
+            agentName: uniqueText('agentName') || '-',
+            agentCode: uniqueText('agentCode') || '-',
+            settlementTime: now,
+            settlementAmount: selectedRows.reduce(
+              (sum, item) => sum + Number(item.commissionAmount || 0),
+              0
+            ),
             orderAmount: selectedRows.reduce((sum, item) => sum + Number(item.orderAmount || 0), 0),
             commissionAmount: selectedRows.reduce(
               (sum, item) => sum + Number(item.commissionAmount || 0),
               0
-            )
+            ),
+            commissionRecordIds: selectedRows.map((item) => item.id),
+            recordNos: selectedRows.map((item) => item.recordNo).filter(Boolean),
+            orderNos: selectedRows.map((item) => item.orderNo).filter(Boolean),
+            settlementStatus: 'UNSETTLED'
           })
         }
+      },
+      {
+        label: '导出对账单',
+        type: 'success',
+        permission: 'cruise:reconciliation:export',
+        successText: '对账单 Excel 已导出',
+        api: (row) => exportReconciliationExcel(row)
       }
     ],
     actions: [
       {
-        label: '补生成佣金',
+        label: '编辑',
+        type: 'primary',
+        permission: 'cruise:commission-record:update',
+        successText: '对账记录已保存',
+        fields: [
+          { prop: 'orderNo', label: '订单号', disabled: true },
+          { prop: 'cabinNameSnapshot', label: '仓型名称' },
+          { prop: 'orderAmount', label: '订单金额', type: 'number', unit: 'yuan' },
+          { prop: 'commissionAmount', label: '佣金金额', type: 'number', unit: 'yuan' },
+          { prop: 'reconciliationStatus', label: '对账状态', type: 'select', options: reconciliationStatusOptions }
+        ],
+        api: (row, data) =>
+          CruiseAgentApi.updateCommissionRecord({
+            id: row.id,
+            orderNo: data.orderNo,
+            cabinNameSnapshot: data.cabinNameSnapshot,
+            orderAmount: data.orderAmount,
+            commissionAmount: data.commissionAmount,
+            reconciliationStatus: data.reconciliationStatus
+          })
+      },
+      {
+        label: '修改佣金规则',
         type: 'success',
-        permission: 'cruise:commission-record:create',
-        successText: '佣金生成已提交',
-        fields: [{ prop: 'orderId', label: '已完成订单ID', type: 'number', required: true }],
-        api: (_row, data) => CruiseAgentApi.generateCommission(data.orderId)
+        permission: 'cruise:commission-record:update',
+        successText: '佣金规则已修改',
+        fields: [
+          {
+            prop: 'orderNo',
+            label: '订单号',
+            required: true,
+            disabled: true,
+            valueFrom: (row) => row.orderNo
+          },
+          {
+            prop: 'commissionRuleMode',
+            label: '佣金规则',
+            type: 'select',
+            options: [
+              { label: '使用代理商默认佣金规则', value: 'DEFAULT' },
+              { label: '自定义本次佣金规则', value: 'CUSTOM' }
+            ],
+            required: true,
+            defaultValue: 'DEFAULT',
+            span: 24,
+            remark: ({ formData }) =>
+              formData.commissionRuleMode === 'CUSTOM'
+                ? '自定义规则仅用于当前佣金记录，不修改代理商列表里的默认佣金规则。'
+                : '默认按照代理商列表里配置的默认佣金规则计算。'
+          },
+          {
+            prop: 'commissionType',
+            label: '自定义类型',
+            type: 'select',
+            options: [
+              { label: '固定金额（元）', value: 'FIXED_AMOUNT' },
+              { label: '比例（百分比）', value: 'PERCENT' }
+            ],
+            defaultValue: 'PERCENT',
+            required: ({ formData }) => formData.commissionRuleMode === 'CUSTOM',
+            show: ({ formData }) => formData.commissionRuleMode === 'CUSTOM'
+          },
+          {
+            prop: 'percentCommissionValue',
+            label: '比例值(%)',
+            type: 'number',
+            required: ({ formData }) =>
+              formData.commissionRuleMode === 'CUSTOM' && formData.commissionType === 'PERCENT',
+            show: ({ formData }) =>
+              formData.commissionRuleMode === 'CUSTOM' && formData.commissionType === 'PERCENT'
+          },
+          {
+            prop: 'fixedCommissionValue',
+            label: '固定值(元)',
+            type: 'number',
+            unit: 'yuan',
+            required: ({ formData }) =>
+              formData.commissionRuleMode === 'CUSTOM' && formData.commissionType === 'FIXED_AMOUNT',
+            show: ({ formData }) =>
+              formData.commissionRuleMode === 'CUSTOM' && formData.commissionType === 'FIXED_AMOUNT'
+          }
+        ],
+        api: (row, data) => {
+          const payload: Record<string, any> = {
+            id: row.id,
+            orderId: row.orderId || data.orderId,
+            commissionRuleMode: data.commissionRuleMode || 'DEFAULT'
+          }
+          if (payload.commissionRuleMode === 'CUSTOM') {
+            payload.commissionType = data.commissionType
+            payload.commissionValue =
+              data.commissionType === 'FIXED_AMOUNT'
+                ? data.fixedCommissionValue
+                : data.percentCommissionValue
+          }
+          return CruiseAgentApi.updateCommissionRule(payload)
+        }
       },
       {
         label: '创建对账单',
@@ -2884,14 +3176,50 @@ export const cruisePageConfigs: Record<CruisePageKey, CruisePageConfig> = {
   },
   agentSettlement: {
     title: '结算操作',
-    subtitle: '按代理商登记对账批次结算方式、交易流水号和结算备注。',
-    permissionPrefix: 'cruise:agent',
+    subtitle: '按代理商新增结算记录，登记结算单号、结算时间和结算金额。',
+    permissionPrefix: 'cruise:settlement',
     rowKey: 'id',
-    readonly: true,
-    api: CruiseAgentApi,
-    searchFields: agentSearchFields,
-    formFields: [],
-    columns: agentBaseColumns,
+    addButtonText: '新增结算',
+    readonly: false,
+    api: {
+      getPage: CruiseAgentApi.getSettlementPage,
+      create: CruiseAgentApi.createSettlement,
+      get: CruiseAgentApi.getSettlement
+    },
+    searchFields: [
+      { prop: 'settlementNo', label: '结算单号' },
+      { prop: 'agentName', label: '代理商名称' },
+      { prop: 'agentCode', label: '代理商编号' },
+      {
+        prop: 'settlementStatus',
+        label: '结算状态',
+        type: 'select',
+        options: [
+          { label: '未结算', value: 'UNSETTLED' },
+          { label: '已结算', value: 'SETTLED' }
+        ]
+      }
+    ],
+    formFields: [
+      {
+        prop: 'settlementNo',
+        label: '结算单号',
+        required: true,
+        defaultValue: () => `JS${Date.now()}`
+      },
+      { prop: 'agentName', label: '代理商名称', required: true },
+      { prop: 'agentCode', label: '代理商编号', required: true },
+      {
+        prop: 'settlementTime',
+        label: '结算时间',
+        type: 'datetime',
+        required: true,
+        defaultValue: () => new Date().toISOString().slice(0, 19).replace('T', ' ')
+      },
+      { prop: 'settlementAmount', label: '结算金额', type: 'number', unit: 'yuan', required: true }
+    ],
+    columns: agentSettlementColumns,
+    normalizeRow: normalizeSettlementRow,
     actions: [
       {
         label: '登记结算',
@@ -2906,10 +3234,11 @@ export const cruisePageConfigs: Record<CruisePageKey, CruisePageConfig> = {
         ],
         api: (row, data) =>
           CruiseAgentApi.createSettlement({
-            reconciliationId: data.reconciliationId || row.reconciliationId,
-            method: data.method,
-            transactionNo: data.transactionNo,
-            remark: data.remark
+            ...row,
+            ...data,
+            id: row.id,
+            settlementStatus: 'SETTLED',
+            settlementTime: row.settlementTime || new Date().toISOString().slice(0, 19).replace('T', ' ')
           })
       }
     ]

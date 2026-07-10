@@ -1,6 +1,6 @@
 # 本地启动文档
 
-本文档记录当前仓库 `H:\H-CODE\游园荟` 的本地启动方式。当前方案是混合启动：
+本文档记录当前仓库 `H:\H-CODE\邮轮荟` 的本地启动方式。当前方案是混合启动：
 
 - MySQL：Docker 容器，宿主机端口 `13306`
 - Redis：Docker 容器，宿主机端口 `16379`
@@ -12,7 +12,7 @@
 后续命令默认在仓库根目录执行：
 
 ```powershell
-Set-Location 'H:\H-CODE\游园荟'
+Set-Location 'H:\H-CODE\邮轮荟'
 ```
 
 ## 2. 启动 MySQL 和 Redis
@@ -82,7 +82,7 @@ cmd /c "docker exec -i yudao-mysql-local-13306 mysql -uroot -p123456 --default-c
 新开一个 PowerShell 窗口：
 
 ```powershell
-Set-Location 'H:\H-CODE\游园荟\server\yudao-ui\yudao-ui-admin-vue3'
+Set-Location 'H:\H-CODE\邮轮荟\server\yudao-ui\yudao-ui-admin-vue3'
 pnpm install
 pnpm dev
 ```

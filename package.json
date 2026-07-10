@@ -2,7 +2,7 @@
   "name": "youyuanhui-frontend-prototype",
   "version": "0.1.0",
   "private": true,
-  "description": "游园荟前端原型抽离工程",
+  "description": "邮轮荟前端原型抽离工程",
   "scripts": {
     "admin:install": "cd admin-vue3 && pnpm install",
     "admin:dev": "cd admin-vue3 && pnpm dev",

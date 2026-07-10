@@ -59,9 +59,8 @@
       </el-form-item>
       <el-form-item label="退款类型" prop="refundType">
         <el-select v-model="queryParams.refundType" clearable class="!w-180px" placeholder="全部类型">
-          <el-option label="整单退款" value="ORDER" />
+          <el-option label="全额退款" value="FULL" />
           <el-option label="部分退款" value="PARTIAL" />
-          <el-option label="差价退款" value="PRICE_DIFF" />
         </el-select>
       </el-form-item>
       <el-form-item label="申请时间" prop="applyTime">
@@ -119,16 +118,25 @@
           </el-button>
         </template>
       </el-table-column>
-      <el-table-column label="用户ID" prop="userId" align="center" width="100" />
-      <el-table-column label="类型" prop="refundType" align="center" width="120">
+      <el-table-column label="订单类型" prop="orderType" align="center" width="110">
+        <template #default="{ row }">
+          <el-tag :type="orderTypeTagType(row.orderType)" effect="plain">
+            {{ orderTypeText(row.orderType) }}
+          </el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="用户信息" min-width="150" show-overflow-tooltip>
+        <template #default="{ row }">{{ userInfoText(row) }}</template>
+      </el-table-column>
+      <el-table-column label="退款类型" prop="refundType" align="center" width="110">
         <template #default="{ row }">{{ refundTypeText(row.refundType) }}</template>
       </el-table-column>
-      <el-table-column label="退款金额" prop="amount" align="right" width="130">
+      <el-table-column label="申请金额" prop="amount" align="right" width="130">
         <template #default="{ row }">
           <span class="money-text">{{ formatMoney(row.amount) }}</span>
         </template>
       </el-table-column>
-      <el-table-column label="原因" prop="reason" min-width="220" show-overflow-tooltip />
+      <el-table-column label="申请原因" prop="reason" min-width="220" show-overflow-tooltip />
       <el-table-column label="状态" prop="status" align="center" width="130">
         <template #default="{ row }">
           <el-tag :type="statusMeta(row.status).type">
@@ -138,12 +146,6 @@
       </el-table-column>
       <el-table-column label="申请时间" prop="applyTime" width="170">
         <template #default="{ row }">{{ formatDate(row.applyTime) }}</template>
-      </el-table-column>
-      <el-table-column label="审核时间" prop="approveTime" width="170">
-        <template #default="{ row }">{{ formatDate(row.approveTime) }}</template>
-      </el-table-column>
-      <el-table-column label="执行时间" prop="executeTime" width="170">
-        <template #default="{ row }">{{ formatDate(row.executeTime) }}</template>
       </el-table-column>
       <el-table-column label="操作" fixed="right" align="center" :width="refundOperationColumnWidth">
         <template #default="{ row }">
@@ -203,10 +205,13 @@
       </div>
 
       <el-descriptions :column="1" border class="mt-16px">
+        <el-descriptions-item label="订单类型">
+          {{ orderTypeText(currentRefund?.orderType) }}
+        </el-descriptions-item>
         <el-descriptions-item label="退款类型">
           {{ refundTypeText(currentRefund?.refundType) }}
         </el-descriptions-item>
-        <el-descriptions-item label="用户ID">{{ currentRefund?.userId || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="用户信息">{{ userInfoText(currentRefund) }}</el-descriptions-item>
         <el-descriptions-item label="支付单ID">
           {{ currentRefund?.paymentOrderId || '-' }}
         </el-descriptions-item>
@@ -434,14 +439,41 @@ const statusMeta = (status: unknown): StatusMeta => {
   return refundStatusMeta[String(status)] || { label: String(status), type: 'info' }
 }
 
-const refundTypeText = (type?: string) => {
+const orderTypeOptions = [
+  { label: '航线订单', value: 'CRUISE_ORDER', type: 'primary' as const },
+  { label: '会员订单', value: 'MEMBER_ORDER', type: 'success' as const },
+  { label: '文创订单', value: 'CULTURE_ORDER', type: 'warning' as const }
+]
+
+const normalizeOrderType = (type?: string) => {
   const map: Record<string, string> = {
-    ORDER: '整单退款',
-    PARTIAL: '部分退款',
-    PRICE_DIFF: '差价退款',
-    FULL: '全额退款'
+    CRUISE_ROUTE: 'CRUISE_ORDER',
+    MEMBER: 'MEMBER_ORDER',
+    CULTURE: 'CULTURE_ORDER'
   }
-  return type ? map[type] || type : '-'
+  return type ? map[type] || type : undefined
+}
+
+const orderTypeText = (type?: string) => {
+  const normalizedType = normalizeOrderType(type)
+  return orderTypeOptions.find((item) => item.value === normalizedType)?.label || type || '-'
+}
+
+const orderTypeTagType = (type?: string): TagType => {
+  const normalizedType = normalizeOrderType(type)
+  return orderTypeOptions.find((item) => item.value === normalizedType)?.type || 'info'
+}
+
+const userInfoText = (row?: Row) =>
+  [row?.userName || row?.nickname, row?.mobile, row?.userId ? `ID:${row.userId}` : '']
+    .filter(Boolean)
+    .join(' / ') || '-'
+
+const refundTypeText = (type?: string) => {
+  if (!type) return '-'
+  return ['FULL', 'ORDER', '全额退款', '整单退款'].includes(String(type).trim())
+    ? '全额退款'
+    : '部分退款'
 }
 
 const formatMoney = (value?: number | string | null) => {

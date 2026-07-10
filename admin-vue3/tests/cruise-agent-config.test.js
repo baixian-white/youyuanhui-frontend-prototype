@@ -68,41 +68,64 @@ test('agent submenu pages bind to their dedicated configs instead of duplicating
 test('agent list hosts qrcode and commission rule actions', () => {
   const labels = {
     qrcode: '生成二维码',
-    rule: '配置佣金规则',
-    generateCommission: '补生成佣金',
+    rule: '配置默认佣金规则',
+    modifyCommissionRule: '修改佣金规则',
     reconciliation: '创建对账单',
+    exportReconciliation: '导出对账单',
+    generateSettlement: '生成结算单',
+    addSettlement: '新增结算',
     settlement: '登记结算'
   }
 
   const listConfig = getConfigBlock('agentList')
   assert.match(listConfig, /operationWidth:\s*420/)
   ;[labels.qrcode, labels.rule].forEach((label) => assert.match(listConfig, labelPattern(label)))
-  ;[labels.generateCommission, labels.reconciliation, labels.settlement].forEach((label) =>
+  ;[labels.modifyCommissionRule, labels.reconciliation, labels.settlement].forEach((label) =>
     assert.doesNotMatch(listConfig, labelPattern(label))
   )
 
   const qrcodeConfig = getConfigBlock('agentQrCode')
   assert.match(qrcodeConfig, labelPattern(labels.qrcode))
-  ;[labels.rule, labels.generateCommission, labels.reconciliation, labels.settlement].forEach(
+  ;[labels.rule, labels.modifyCommissionRule, labels.reconciliation, labels.settlement].forEach(
     (label) => assert.doesNotMatch(qrcodeConfig, labelPattern(label))
   )
 
   const ruleConfig = getConfigBlock('agentCommissionRule')
   assert.match(ruleConfig, labelPattern(labels.rule))
-  ;[labels.qrcode, labels.generateCommission, labels.reconciliation, labels.settlement].forEach(
+  ;[labels.qrcode, labels.modifyCommissionRule, labels.reconciliation, labels.settlement].forEach(
     (label) => assert.doesNotMatch(ruleConfig, labelPattern(label))
   )
 
   const reconciliationConfig = getConfigBlock('agentReconciliation')
-  assert.match(reconciliationConfig, labelPattern(labels.generateCommission))
+  assert.match(reconciliationConfig, labelPattern(labels.modifyCommissionRule))
+  assert.match(reconciliationConfig, /label:\s*'总订单金额'[\s\S]{0,80}prop:\s*'totalOrderAmount'/)
+  assert.match(reconciliationConfig, /label:\s*'总佣金金额'[\s\S]{0,80}prop:\s*'totalCommissionAmount'/)
+  assert.match(reconciliationConfig, /prop:\s*'orderTypeLabel'[\s\S]{0,80}label:\s*'订单类型'/)
+  assert.match(reconciliationConfig, /prop:\s*'cabinNameSnapshot'[\s\S]{0,80}label:\s*'仓型名称'/)
+  assert.match(reconciliationConfig, /prop:\s*'commissionRuleMode'[\s\S]{0,360}defaultValue:\s*'DEFAULT'/)
+  assert.match(reconciliationConfig, /使用代理商默认佣金规则/)
+  assert.match(reconciliationConfig, /自定义本次佣金规则/)
+  assert.match(reconciliationConfig, /prop:\s*'percentCommissionValue'/)
+  assert.match(reconciliationConfig, /prop:\s*'fixedCommissionValue'/)
   assert.match(reconciliationConfig, labelPattern(labels.reconciliation))
+  assert.match(reconciliationConfig, labelPattern(labels.generateSettlement))
+  assert.match(reconciliationConfig, labelPattern(labels.exportReconciliation))
   ;[labels.qrcode, labels.rule, labels.settlement].forEach((label) =>
     assert.doesNotMatch(reconciliationConfig, labelPattern(label))
   )
 
   const settlementConfig = getConfigBlock('agentSettlement')
+  assert.match(settlementConfig, /addButtonText:\s*'新增结算'/)
+  assert.match(settlementConfig, /getPage:\s*CruiseAgentApi\.getSettlementPage/)
   assert.match(settlementConfig, labelPattern(labels.settlement))
-  ;[labels.qrcode, labels.rule, labels.generateCommission, labels.reconciliation].forEach((label) =>
+  ;['结算单号', '代理商名称', '代理商编号', '结算时间', '结算金额'].forEach((label) =>
+    assert.match(settlementConfig, labelPattern(label))
+  )
+  assert.match(configSource, /prop:\s*'settlementStatus'[\s\S]{0,120}label:\s*'结算状态'/)
+  assert.match(configSource, /UNSETTLED:[\s\S]{0,80}label:\s*'未结算'/)
+  assert.doesNotMatch(settlementConfig, labelPattern('默认佣金模式'))
+  assert.doesNotMatch(settlementConfig, labelPattern('启动状态'))
+  ;[labels.qrcode, labels.rule, labels.modifyCommissionRule, labels.reconciliation].forEach((label) =>
     assert.doesNotMatch(settlementConfig, labelPattern(label))
   )
 })

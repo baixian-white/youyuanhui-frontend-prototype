@@ -8,7 +8,7 @@ export const mockGetTenantIdByName = () => Promise.resolve(DEMO_TENANT_ID)
 export const mockGetTenantByWebsite = () =>
   Promise.resolve({
     id: DEMO_TENANT_ID,
-    name: '游园荟'
+    name: '邮轮荟'
   })
 
 export const mockLogin = (): Promise<TokenType> =>

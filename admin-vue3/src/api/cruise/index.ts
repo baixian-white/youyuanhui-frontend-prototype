@@ -127,6 +127,13 @@ const refundStatusValueMap: Record<string, string | number> = {
   REFUND_FAILED: 60
 }
 
+const normalizeRefundType = (type: unknown) => {
+  const value = String(type || '').trim()
+  if (!value) return value
+  if (['FULL', 'ORDER', '全额退款', '整单退款'].includes(value)) return 'FULL'
+  return 'PARTIAL'
+}
+
 const nowText = () => {
   const date = new Date()
   const pad = (value: number) => String(value).padStart(2, '0')
@@ -204,6 +211,9 @@ const buildCommissionRecord = (order: Row, agent?: Row, index = 0, patch: Row = 
     recordNo: `CM${String(order.id ?? index + 1).padStart(8, '0')}`,
     orderId: order.id,
     orderNo: order.orderNo,
+    orderType: 'CRUISE_ORDER',
+    cabinNameSnapshot: order.cabinNameSnapshot || order.cabinTypeNameSnapshot || order.cabinTypeName || '-',
+    cabinTypeNameSnapshot: order.cabinTypeNameSnapshot || order.cabinNameSnapshot || order.cabinTypeName || '-',
     orderCreateTime: order.createTime,
     orderCompleteTime,
     userId: order.userId,
@@ -221,6 +231,7 @@ const buildCommissionRecord = (order: Row, agent?: Row, index = 0, patch: Row = 
     commissionRule: commissionRuleLabel,
     orderAmount,
     commissionAmount,
+    reconciliationStatus: 'UNRECONCILED',
     status: 10,
     generatedTime: order.updateTime || order.createTime || nowText(),
     ...patch
@@ -342,17 +353,25 @@ const buildMockStore = (): Store => ({
       priceAdjustPaidAmount: row.priceAdjustPaidAmount ?? 0
     }
   }),
-  refunds: cloneRows(refundRows).map((row) => ({
-    ...row,
-    status: refundStatusValueMap[String(row.status)] ?? row.status,
-    amount: row.refundAmount
-  })),
+  refunds: cloneRows(refundRows).map((row) => {
+    const refund = row as Row
+    const order = orderRows.find((item) => item.orderNo === refund.orderNo)
+    return {
+      ...refund,
+      orderType: refund.orderType ?? order?.orderType ?? 'CRUISE_ORDER',
+      userId: refund.userId ?? order?.userId,
+      mobile: refund.mobile ?? order?.mobile,
+      refundType: normalizeRefundType(refund.refundType),
+      status: refundStatusValueMap[String(refund.status)] ?? refund.status,
+      amount: refund.refundAmount
+    }
+  }),
   memberPlans: cloneRows(memberPlanRows),
   memberOrders: [],
   memberRights: [],
   agents: cloneRows(agentRows),
   commissions: cloneRows(orderRows)
-    .filter((row) => Number(row.agentId || 0) > 0)
+    .filter((row) => Number(row.agentId || 0) > 0 && String(row.orderType || 'CRUISE_ORDER') === 'CRUISE_ORDER')
     .map((order, index) =>
       buildCommissionRecord(
         order,
@@ -882,6 +901,11 @@ export const CruiseRefundApi = {
         return createOne('refunds', {
           ...data,
           refundNo: data.refundNo || `RF${Date.now()}`,
+          orderType: data.orderType ?? order?.orderType ?? 'CRUISE_ORDER',
+          userId: data.userId ?? order?.userId,
+          userName: data.userName ?? order?.userName,
+          mobile: data.mobile ?? order?.mobile,
+          refundType: normalizeRefundType(data.refundType),
           amount: refundAmount,
           status: data.status ?? 10,
           applyTime: data.applyTime || nowText()
@@ -988,25 +1012,66 @@ export const CruiseAgentApi = {
       () => updateOne('agents', { id: data.agentId, commissionRule: data }),
       () => request.post({ url: '/cruise/agent/save-commission-rule', data })
     ),
-  generateCommission: (orderId: number) =>
+  updateCommissionRule: (data: Row) =>
     choose(
       () => {
-        const order = findRow('orders', orderId) || { id: orderId, orderId }
-        const agent = order.agentId ? findRow('agents', order.agentId) : undefined
-        return createOne(
-          'commissions',
-          buildCommissionRecord(order, agent, getRows('commissions').length, {
-            recordNo: `CM${Date.now()}`,
-            generatedTime: nowText(),
-            status: 10
-          })
-        )
+        const current = findRow('commissions', data.id) || {}
+        const orderId = data.orderId ?? current.orderId
+        const order = findRow('orders', orderId) || current || { id: orderId, orderId }
+        const agentId = order.agentId ?? current.agentId
+        const agent = agentId ? findRow('agents', agentId) : undefined
+        const mode = data.commissionRuleMode || 'DEFAULT'
+        const patch: Row = {
+          id: data.id,
+          recordNo: current.recordNo,
+          generatedTime: nowText(),
+          status: current.status ?? 10,
+          commissionRuleMode: mode
+        }
+        if (mode === 'CUSTOM') {
+          const type = normalizeCommissionType(data.commissionType)
+          const ruleValue = data.commissionValue
+          const typeLabel = commissionTypeTextMap[type] || '-'
+          const ruleValueLabel = formatCommissionRuleValue(type, ruleValue)
+          const commissionRuleLabel = typeLabel === '-' ? '-' : `${typeLabel} / ${ruleValueLabel}`
+          const orderAmount = Number(order.totalAmount || order.paidAmount || current.orderAmount || 0)
+          patch.commissionType = type
+          patch.commissionValue = ruleValue
+          patch.commissionRuleTypeLabel = typeLabel
+          patch.commissionRuleValueLabel = ruleValueLabel
+          patch.commissionRuleLabel = commissionRuleLabel
+          patch.commissionRule = commissionRuleLabel
+          patch.commissionAmount =
+            type === 'FIXED_AMOUNT'
+              ? Number(ruleValue || 0)
+              : Math.round((orderAmount * Number(ruleValue || 0)) / 100)
+        }
+        return updateOne('commissions', buildCommissionRecord(order, agent, 0, patch))
       },
-      () => request.post({ url: '/cruise/agent/generate-commission', data: { orderId } })
+      () => request.put({ url: '/cruise/agent/update-commission-rule', data })
+    ),
+  updateCommissionRecord: (data: Row) =>
+    choose(
+      () => updateOne('commissions', data),
+      () => request.put({ url: '/cruise/agent/commission-record/update', data })
     ),
   getCommissionPage: (params: CruisePageReqVO) =>
     choose(
-      () => pageRows('commissions', params),
+      () => {
+        const rows = queryRows('commissions', params)
+        const pageNo = Math.max(1, Number(params?.pageNo || 1))
+        const pageSize = Math.max(1, Number(params?.pageSize || rows.length || 10))
+        const start = (pageNo - 1) * pageSize
+        return ok({
+          list: rows.slice(start, start + pageSize),
+          total: rows.length,
+          totalOrderAmount: rows.reduce((sum, item) => sum + Number(item.orderAmount || 0), 0),
+          totalCommissionAmount: rows.reduce(
+            (sum, item) => sum + Number(item.commissionAmount || 0),
+            0
+          )
+        })
+      },
       () => request.get({ url: '/cruise/agent/commission-page', params })
     ),
   createReconciliation: (data: any) =>
@@ -1051,6 +1116,7 @@ export const CruiseAgentApi = {
         rows.unshift(row)
         selectedRows.forEach((item) => {
           item.status = 20
+          item.reconciliationStatus = 'RECONCILED'
           item.reconciliationId = id
           item.reconciliationNo = reconciliationNo
         })
@@ -1065,8 +1131,52 @@ export const CruiseAgentApi = {
     ),
   createSettlement: (data: any) =>
     choose(
-      () => createOne('settlements', data),
+      () => {
+        const rows = getRows('settlements')
+        const id = data.id ?? nextId(rows)
+        const index = rows.findIndex((item) => String(item.id) === String(id))
+        const current: Row = index >= 0 ? rows[index] : {}
+        const row = {
+          ...current,
+          ...data,
+          id,
+          settlementNo: data.settlementNo || current.settlementNo || `JS${Date.now()}`,
+          settlementStatus: data.settlementStatus || current.settlementStatus || 'UNSETTLED',
+          settlementTime: data.settlementTime || current.settlementTime || nowText(),
+          settlementAmount:
+            data.settlementAmount ?? current.settlementAmount ?? data.amount ?? data.commissionAmount ?? 0,
+          createTime: current.createTime || data.createTime || nowText()
+        }
+        if (index >= 0) rows[index] = row
+        else rows.unshift(row)
+        getRows('commissions').forEach((item) => {
+          if ((row.commissionRecordIds || []).map(String).includes(String(item.id))) {
+            item.settlementId = id
+            item.settlementNo = row.settlementNo
+            item.reconciliationStatus = 'RECONCILED'
+            if (row.settlementStatus === 'SETTLED') item.status = 30
+          }
+        })
+        const agent = getRows('agents').find((item) =>
+          row.agentId
+            ? String(item.id) === String(row.agentId)
+            : String(item.agentCode || item.code || '') === String(row.agentCode || '') ||
+              String(item.agentName || item.name || '') === String(row.agentName || '')
+        )
+        if (agent && row.settlementStatus === 'SETTLED') {
+          agent.settlementStatus = 'SETTLED'
+          agent.settlementNo = row.settlementNo || agent.settlementNo
+          agent.settlementTime = row.settlementTime || nowText()
+          agent.settlementAmount = row.settlementAmount ?? agent.settlementAmount
+        }
+        return ok(id)
+      },
       () => request.post({ url: '/cruise/agent/settlement/create', data })
+    ),
+  getSettlementPage: (params: CruisePageReqVO) =>
+    choose(
+      () => pageRows('settlements', params),
+      () => request.get({ url: '/cruise/agent/settlement-page', params })
     ),
   getSettlement: (id: number) =>
     choose(

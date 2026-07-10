@@ -126,7 +126,7 @@ const loginData = reactive({
   },
   loginForm: {
     uuid: '',
-    tenantName: '游园荟',
+    tenantName: '邮轮荟',
     mobileNumber: '',
     code: ''
   }

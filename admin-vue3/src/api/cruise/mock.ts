@@ -897,7 +897,7 @@ export const orderRows: CruiseOrderMock[] = [
     mobile: '136****4217',
     routeId: 0,
     scheduleId: 0,
-    agentId: 0,
+    agentId: 802,
     routeName: '家庭畅游季卡',
     memberPlanName: '家庭畅游季卡',
     routeNameSnapshot: '-',
@@ -915,7 +915,7 @@ export const orderRows: CruiseOrderMock[] = [
     memberDiscountAmount: 0,
     priceAdjustPaidAmount: 0,
     status: 'COMPLETED',
-    agentName: '无',
+    agentName: '代理商B',
     createTime: '2026-07-08 10:24:35',
     updateTime: '2026-07-08 10:29:10',
     lastOperationTime: '2026-07-08 10:29:10',
@@ -935,7 +935,7 @@ export const orderRows: CruiseOrderMock[] = [
         beforeStatus: 'PENDING_PAYMENT',
         afterStatus: 'COMPLETED',
         operatorName: '支付系统',
-        remark: '储值卡订单支付成功，余额入账',
+        remark: '会员卡订单支付成功，余额入账',
         createTime: '2026-07-08 10:29:10'
       }
     ]
@@ -1016,6 +1016,81 @@ export const orderRows: CruiseOrderMock[] = [
     ]
   },
   {
+    id: 511,
+    orderNo: 'CO202607090088',
+    orderType: 'CRUISE_ORDER',
+    userId: 81011,
+    userName: '周雨晴',
+    mobile: '135****9088',
+    routeId: 1,
+    scheduleId: 101,
+    agentId: 803,
+    routeName: '上海出发日本五晚六日',
+    routeNameSnapshot: '上海出发日本五晚六日',
+    scheduleCode: 'SC-20260812-SHJP',
+    shipNameSnapshot: '海洋赞礼号',
+    departurePortNameSnapshot: '上海吴淞口',
+    destinationNameSnapshot: '福冈 / 长崎',
+    departureDate: '2026-08-12',
+    returnDate: '2026-08-17',
+    cabinTypeName: '海景阳台双人舱',
+    cabinNameSnapshot: '海景阳台双人舱',
+    passengerCount: 2,
+    totalAmount: 1199800,
+    paidAmount: 1199800,
+    refundAmount: 0,
+    priceAdjustAmount: 0,
+    memberDiscountAmount: 0,
+    priceAdjustPaidAmount: 1199800,
+    status: 'WAITING_CONFIRM',
+    agentName: '代理商C',
+    createTime: '2026-07-09 10:16:20',
+    updateTime: '2026-07-09 10:28:36',
+    lastOperationTime: '2026-07-09 10:28:36',
+    serviceConfirmTime: '',
+    serviceRemark: '用户已联系客服申请改到 8 月 21 日航期，待客服发起改期。',
+    passengers: [
+      { id: 31, name: '周雨晴', mobile: '135****9088', certificateNo: 'P K10293847', ageType: '成人' },
+      { id: 32, name: '顾安然', mobile: '135****9088', certificateNo: 'P K56473829', ageType: '成人' }
+    ],
+    payments: [
+      { id: 11, payNo: 'PAY202607090088', amount: 1199800, status: 30, payTime: '2026-07-09 10:20:12' }
+    ],
+    priceAdjustOrders: [],
+    changeRequests: [
+      {
+        id: 7211,
+        requestNo: 'CH202607090088',
+        status: 10,
+        targetDepartureDate: '2026-08-21',
+        targetRouteSnapshot: '天津出发韩国济州四晚五日',
+        targetCabinSnapshot: '套房家庭舱',
+        reason: '用户临时调整假期，希望改到 8 月下旬航期。',
+        createTime: '2026-07-09 10:28:36'
+      }
+    ],
+    communicationLogs: [
+      {
+        id: 11,
+        contactType: 'PHONE',
+        contactResult: 'CONNECTED',
+        operatorName: '客服小周',
+        content: '用户申请改期，已确认可接受差价或退款处理。',
+        createTime: '2026-07-09 10:28:36'
+      }
+    ],
+    boardingInfo: {},
+    statusLogs: [
+      {
+        id: 11,
+        beforeStatus: 'TENTATIVE',
+        afterStatus: 'WAITING_CONFIRM',
+        operatorName: '客服小周',
+        remark: '用户提交改期申请，待客服发起改期',
+        createTime: '2026-07-09 10:28:36'
+      }
+    ]
+  },  {
     id: 504,
     orderNo: 'CO202607060079',
     orderType: 'CRUISE_ORDER',
@@ -1310,7 +1385,7 @@ export const orderRows: CruiseOrderMock[] = [
     mobile: '131****9902',
     routeId: 0,
     scheduleId: 0,
-    agentId: 0,
+    agentId: 803,
     routeName: '体验会员月卡',
     memberPlanName: '体验会员月卡',
     routeNameSnapshot: '-',
@@ -1328,7 +1403,7 @@ export const orderRows: CruiseOrderMock[] = [
     memberDiscountAmount: 0,
     priceAdjustPaidAmount: 0,
     status: 'CANCELLED',
-    agentName: '无',
+    agentName: '代理商C',
     createTime: '2026-07-03 10:02:15',
     updateTime: '2026-07-04 09:12:00',
     lastOperationTime: '2026-07-04 09:12:00',

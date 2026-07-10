@@ -356,7 +356,7 @@
             <div class="activity-phone-header">
               <Icon icon="ep:arrow-left" />
               <div class="activity-phone-avatar">游</div>
-              <strong>游园荟</strong>
+              <strong>邮轮荟</strong>
               <el-tag size="small" type="success" effect="plain">{{ activityStatusText }}</el-tag>
             </div>
             <div class="activity-phone-body">
@@ -708,6 +708,7 @@ const loading = ref(false)
 const list = ref<Record<string, any>[]>([])
 const selectedRows = ref<Record<string, any>[]>([])
 const total = ref(0)
+const pageSummary = ref<Record<string, any>>({})
 const queryParams = reactive<Record<string, any>>({
   pageNo: 1,
   pageSize: 10
@@ -827,6 +828,7 @@ const getList = async () => {
   if (!api.getPage) {
     list.value = []
     total.value = 0
+    pageSummary.value = {}
     return
   }
   loading.value = true
@@ -836,9 +838,11 @@ const getList = async () => {
     list.value = rows.map((row: Record<string, any>) => normalizeRow(row))
     selectedRows.value = []
     total.value = Number(data?.total || 0)
+    pageSummary.value = data || {}
   } catch (error) {
     list.value = []
     total.value = 0
+    pageSummary.value = {}
     console.warn(`[CruiseCrudPage] ${config.title}列表加载失败`, error)
     message.warning('后端接口暂不可用，已显示空列表')
   } finally {
@@ -1285,7 +1289,15 @@ const openDetail = async (row: Record<string, any>) => {
   detailVisible.value = true
 }
 
+const sumListValue = (prop: string) =>
+  list.value.reduce((sum, row) => sum + Number(row[prop] || 0), 0)
+
+const getMoneyStatValue = (summaryProp: string, rowProp: string) =>
+  formatMoney(pageSummary.value[summaryProp] ?? sumListValue(rowProp))
+
 const getStatValue = (prop: string) => {
+  if (prop === 'totalOrderAmount') return getMoneyStatValue(prop, 'orderAmount')
+  if (prop === 'totalCommissionAmount') return getMoneyStatValue(prop, 'commissionAmount')
   if (prop === 'totalRoutes') return total.value
   if (prop === 'onShelfRoutes') return list.value.filter((row) => row.onShelf === true).length
   if (prop === 'totalCabins') return total.value

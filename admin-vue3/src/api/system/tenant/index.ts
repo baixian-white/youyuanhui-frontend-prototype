@@ -45,7 +45,7 @@ export const getTenant = (id: number) => {
 
 // 获取租户精简信息列表
 export const getTenantList = () => {
-  if (isCruiseDemoMode()) return Promise.resolve([{ id: 1, name: '游园荟' }])
+  if (isCruiseDemoMode()) return Promise.resolve([{ id: 1, name: '邮轮荟' }])
   return request.get({ url: '/system/tenant/simple-list' })
 }
 

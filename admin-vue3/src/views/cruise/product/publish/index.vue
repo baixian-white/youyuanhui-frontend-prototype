@@ -134,6 +134,15 @@
           </el-tag>
         </template>
       </el-table-column>
+      <el-table-column label="展示/隐藏" width="132" align="center">
+        <template #default="{ row }">
+          <el-switch
+            v-model="row.onShelf"
+            active-text="展示"
+            inactive-text="隐藏"
+          />
+        </template>
+      </el-table-column>
       <el-table-column label="库存状态" width="110" align="center">
         <template #default="{ row }">
           <el-tag :type="row.remainingSeats > 0 ? 'success' : 'info'" effect="plain">
@@ -144,8 +153,7 @@
       <el-table-column label="操作" width="220" fixed="right" align="center">
         <template #default="{ row }">
           <div class="action-cell">
-            <el-button link type="primary" @click="editPublishRow(row)">编辑发布内容</el-button>
-            <el-button link type="warning" @click="reimportSourceSnapshot(row)">重新导入快照</el-button>
+            <el-button link type="primary" @click="editPublishRow(row)">编辑</el-button>
             <el-button link type="danger" @click="removePublishRow(row.scheduleCabinId)">
               移除
             </el-button>
@@ -704,7 +712,7 @@ const isShelfEnabled = (value: unknown) =>
   value === true || enabledShelfStatusValues.has(String(value))
 
 const editorTitle = computed(() =>
-  editorMode.value === 'create' ? '新增发布产品' : '编辑发布内容'
+  editorMode.value === 'create' ? '新增发布产品' : '编辑'
 )
 
 const summaryItems = computed(() => {
@@ -1331,24 +1339,6 @@ const finishEditing = () => {
   editorVisible.value = false
 }
 
-const reimportSourceSnapshot = (row: PublishRow) => {
-  const sourceRow = buildPublishRow(row, true)
-  Object.assign(row, {
-    ...sourceRow,
-    salePrice: row.salePrice,
-    marketPrice: row.marketPrice,
-    priceRuleMode: row.priceRuleMode,
-    singleRoomDiffPrice: row.singleRoomDiffPrice,
-    percentDiff: row.percentDiff,
-    totalSeats: row.totalSeats,
-    remainingSeats: row.remainingSeats,
-    onShelf: row.onShelf,
-    publishStatus: row.publishStatus,
-    status: row.status,
-    publishRemark: row.publishRemark
-  })
-  message.success('已重新导入来源快照，保存发布后生效')
-}
 
 const removePublishRow = (scheduleCabinId: number | string) => {
   publishRows.value = publishRows.value.filter(

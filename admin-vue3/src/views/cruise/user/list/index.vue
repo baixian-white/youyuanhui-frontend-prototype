@@ -88,7 +88,7 @@
     </el-table>
   </ContentWrap>
 
-  <el-drawer v-model="detailVisible" size="62%" :title="`${currentUser?.name || ''} 用户订单记录`">
+  <el-drawer v-model="detailVisible" size="90%" :title="`${currentUser?.name || ''} 用户订单记录`">
     <div v-if="currentUser" class="drawer-body">
       <div class="profile-strip">
         <div>
@@ -103,7 +103,7 @@
       <el-descriptions :column="2" border class="mt-16px">
         <el-descriptions-item label="会员状态">{{ memberStatusMeta[currentUser.memberStatus]?.label || '-' }}</el-descriptions-item>
         <el-descriptions-item label="绑定代理商">{{ currentUser.boundAgentName || '-' }}</el-descriptions-item>
-        <el-descriptions-item label="会员等级">{{ currentUser.levelName || '-' }}</el-descriptions-item>
+
         <el-descriptions-item label="会员到期">{{ currentUser.memberExpireTime || '-' }}</el-descriptions-item>
         <el-descriptions-item label="累计订单">{{ currentUser.orderCount }} 单</el-descriptions-item>
         <el-descriptions-item label="累计消费">{{ formatMoney(currentUser.totalAmount) }}</el-descriptions-item>
@@ -111,26 +111,53 @@
 
       <div class="section-title">用户订单记录</div>
       <el-table :data="currentUser.orderRecords" border stripe empty-text="暂无订单记录">
-        <el-table-column label="订单号" prop="orderNo" min-width="160" />
-        <el-table-column label="航线" prop="routeName" min-width="190" show-overflow-tooltip />
-        <el-table-column label="出发日期" prop="departureDate" width="120" />
-        <el-table-column label="订单金额" prop="amount" align="right" width="120">
-          <template #default="{ row }">{{ formatMoney(row.amount) }}</template>
+        <el-table-column label="订单号" prop="orderNo" fixed min-width="170" show-overflow-tooltip />
+        <el-table-column label="订单类型" prop="orderType" align="center" width="110">
+          <template #default="{ row }">
+            <el-tag :type="orderTypeMeta[row.orderType]?.type || 'info'" effect="plain">
+              {{ orderTypeMeta[row.orderType]?.label || row.orderType || '-' }}
+            </el-tag>
+          </template>
         </el-table-column>
-        <el-table-column label="订单状态" prop="status" width="120" />
+        <el-table-column label="下单时间" prop="createTime" width="160" />
+        <el-table-column label="上一次操作时间" prop="lastOperationTime" width="170" />
+        <el-table-column label="完成时间" width="160">
+          <template #default="{ row }">{{ row.completionTime || '-' }}</template>
+        </el-table-column>
+        <el-table-column label="用户ID" prop="userId" align="center" width="100" />
+        <el-table-column label="代理商" prop="agentName" min-width="130" show-overflow-tooltip />
+        <el-table-column label="订单内容" prop="orderContent" min-width="220" show-overflow-tooltip />
+        <el-table-column label="邮轮" prop="shipName" min-width="130" show-overflow-tooltip />
+        <el-table-column label="出发日期" prop="departureDate" width="120" />
+        <el-table-column label="舱型" prop="cabinName" min-width="150" show-overflow-tooltip />
+        <el-table-column label="人数" prop="passengerCount" align="center" width="80" />
+        <el-table-column label="订单金额" prop="totalAmount" align="right" width="120">
+          <template #default="{ row }"><span class="money">{{ formatMoney(row.totalAmount) }}</span></template>
+        </el-table-column>
+        <el-table-column label="会员卡抵扣金额" prop="memberDiscountAmount" align="right" width="140">
+          <template #default="{ row }">{{ formatMoney(row.memberDiscountAmount) }}</template>
+        </el-table-column>
+        <el-table-column label="支付金额" prop="paymentAmount" align="right" width="130">
+          <template #default="{ row }">{{ formatMoney(row.paymentAmount) }}</template>
+        </el-table-column>
+        <el-table-column label="差价金额" prop="priceAdjustAmount" align="right" width="120">
+          <template #default="{ row }">{{ formatMoney(row.priceAdjustAmount) }}</template>
+        </el-table-column>
+        <el-table-column label="退款金额" prop="refundAmount" align="right" width="120">
+          <template #default="{ row }">{{ formatMoney(row.refundAmount) }}</template>
+        </el-table-column>
+        <el-table-column label="确认提醒" prop="confirmReminder" min-width="150" show-overflow-tooltip />
+        <el-table-column label="客服备注" prop="serviceRemark" min-width="220" show-overflow-tooltip />
+        <el-table-column label="订单状态" prop="status" align="center" width="150">
+          <template #default="{ row }">
+            <el-tag :type="orderStatusMeta[row.status]?.type || 'info'">
+              {{ orderStatusMeta[row.status]?.label || row.status || '-' }}
+            </el-tag>
+          </template>
+        </el-table-column>
       </el-table>
 
-      <div class="section-title">会员状态流转</div>
-      <el-timeline>
-        <el-timeline-item
-          v-for="item in currentUser.memberLogs"
-          :key="`${item.time}-${item.content}`"
-          :timestamp="item.time"
-          placement="top"
-        >
-          {{ item.content }}
-        </el-timeline-item>
-      </el-timeline>
+
     </div>
   </el-drawer>
 </template>
@@ -142,9 +169,24 @@ type TagType = 'primary' | 'success' | 'warning' | 'danger' | 'info'
 
 interface OrderRecord {
   orderNo: string
-  routeName: string
+  orderType: string
+  createTime: string
+  lastOperationTime: string
+  completionTime?: string
+  userId: number
+  agentName: string
+  orderContent: string
+  shipName: string
   departureDate: string
-  amount: number
+  cabinName: string
+  passengerCount: number | string
+  totalAmount: number
+  memberDiscountAmount: number
+  paymentAmount: number
+  priceAdjustAmount: number
+  refundAmount: number
+  confirmReminder: string
+  serviceRemark: string
   status: string
 }
 
@@ -179,6 +221,23 @@ const memberStatusMeta: Record<string, { label: string; type: TagType }> = {
   DISABLED: { label: '已停用', type: 'danger' }
 }
 
+const orderTypeMeta: Record<string, { label: string; type: TagType }> = {
+  CRUISE_ORDER: { label: '航线订单', type: 'primary' },
+  MEMBER_ORDER: { label: '会员卡订单', type: 'success' }
+}
+
+const orderStatusMeta: Record<string, { label: string; type: TagType }> = {
+  PENDING_PAYMENT: { label: '待支付', type: 'info' },
+  TENTATIVE: { label: '暂定成功', type: 'primary' },
+  WAITING_CONFIRM: { label: '待客服确认', type: 'warning' },
+  PRICE_ADJUST_PENDING: { label: '待补差价', type: 'danger' },
+  CONFIRMED: { label: '已确认', type: 'success' },
+  BOARDING: { label: '出发登船', type: 'primary' },
+  COMPLETED: { label: '订单完成', type: 'success' },
+  CANCELLED: { label: '已取消', type: 'info' },
+  REFUNDED: { label: '已退款', type: 'success' }
+}
+
 const userRows = ref<CruiseUserRow[]>([
   {
     id: 81001,
@@ -196,17 +255,47 @@ const userRows = ref<CruiseUserRow[]>([
     orderRecords: [
       {
         orderNo: 'CO202607060018',
-        routeName: '上海出发日本五晚六日',
+        orderType: 'CRUISE_ORDER',
+        createTime: '2026-07-06 14:22',
+        lastOperationTime: '2026-07-07 10:10',
+        completionTime: '',
+        userId: 81001,
+        agentName: '代理商A',
+        orderContent: '上海出发日本五晚六日',
+        shipName: '海洋赞礼号',
         departureDate: '2026-07-18',
-        amount: 1059800,
-        status: '待客服确认'
+        cabinName: '海景阳台双人舱',
+        passengerCount: 2,
+        totalAmount: 1059800,
+        memberDiscountAmount: 0,
+        paymentAmount: 1059800,
+        priceAdjustAmount: 0,
+        refundAmount: 0,
+        confirmReminder: '待客服确认',
+        serviceRemark: '用户已上传护照首页，待客服确认名单。',
+        status: 'WAITING_CONFIRM'
       },
       {
         orderNo: 'CO202606180039',
-        routeName: '厦门出发海岛三晚四日',
+        orderType: 'CRUISE_ORDER',
+        createTime: '2026-06-18 10:34',
+        lastOperationTime: '2026-06-19 09:20',
+        completionTime: '',
+        userId: 81001,
+        agentName: '代理商A',
+        orderContent: '厦门出发海岛三晚四日',
+        shipName: '蓝梦之星号',
         departureDate: '2026-08-03',
-        amount: 729800,
-        status: '已确认'
+        cabinName: '标准海景房',
+        passengerCount: 2,
+        totalAmount: 729800,
+        memberDiscountAmount: 0,
+        paymentAmount: 729800,
+        priceAdjustAmount: 0,
+        refundAmount: 0,
+        confirmReminder: '已确认',
+        serviceRemark: '用户确认如期出行。',
+        status: 'CONFIRMED'
       }
     ],
     memberLogs: [
@@ -231,10 +320,25 @@ const userRows = ref<CruiseUserRow[]>([
     orderRecords: [
       {
         orderNo: 'CO202607050079',
-        routeName: '天津出发韩国济州四晚五日',
+        orderType: 'CRUISE_ORDER',
+        createTime: '2026-07-05 14:22',
+        lastOperationTime: '2026-07-07 11:02',
+        completionTime: '',
+        userId: 81002,
+        agentName: '无',
+        orderContent: '天津出发韩国济州四晚五日',
+        shipName: '地中海荣耀号',
         departureDate: '2026-07-20',
-        amount: 809700,
-        status: '待补差支付'
+        cabinName: '套房家庭舱',
+        passengerCount: 3,
+        totalAmount: 809700,
+        memberDiscountAmount: 0,
+        paymentAmount: 809700,
+        priceAdjustAmount: 30000,
+        refundAmount: 0,
+        confirmReminder: '待补差价',
+        serviceRemark: '改期产生差价，待用户支付。',
+        status: 'PRICE_ADJUST_PENDING'
       }
     ],
     memberLogs: [
@@ -258,10 +362,25 @@ const userRows = ref<CruiseUserRow[]>([
     orderRecords: [
       {
         orderNo: 'CO202607030112',
-        routeName: '上海出发日本五晚六日',
+        orderType: 'CRUISE_ORDER',
+        createTime: '2026-07-03 11:04',
+        lastOperationTime: '2026-07-07 15:22',
+        completionTime: '',
+        userId: 81003,
+        agentName: '代理商B',
+        orderContent: '上海出发日本五晚六日',
+        shipName: '海洋光谱号',
         departureDate: '2026-09-03',
-        amount: 3599600,
-        status: '已确认'
+        cabinName: '阳台亲子三人舱',
+        passengerCount: 4,
+        totalAmount: 3599600,
+        memberDiscountAmount: 50000,
+        paymentAmount: 3549600,
+        priceAdjustAmount: 0,
+        refundAmount: 0,
+        confirmReminder: '已确认',
+        serviceRemark: '用户确认如期出行。',
+        status: 'CONFIRMED'
       }
     ],
     memberLogs: [

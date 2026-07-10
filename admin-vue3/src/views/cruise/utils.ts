@@ -6,6 +6,7 @@ export type CruiseStatusType =
   | 'member'
   | 'agent'
   | 'commission'
+  | 'reconciliation'
   | 'notification'
 
 export interface CruiseStatusMeta {
@@ -37,7 +38,8 @@ const statusMaps: Record<CruiseStatusType, Record<string, CruiseStatusMeta>> = {
     LOW_STOCK: { label: '库存紧张', type: 'warning' },
     SOLD_OUT: { label: '售罄', type: 'danger' },
     PENDING: { label: '待处理', type: 'warning' },
-    SETTLED: { label: '已结算', type: 'success' }
+    SETTLED: { label: '已结算', type: 'success' },
+    UNSETTLED: { label: '未结算', type: 'info' }
   },
   shelf: {
     '0': { label: '上架', type: 'success' },
@@ -125,7 +127,12 @@ const statusMaps: Record<CruiseStatusType, Record<string, CruiseStatusMeta>> = {
     PENDING_RECONCILIATION: { label: '待对账', type: 'warning' },
     RECONCILED: { label: '已对账', type: 'primary' },
     SETTLED: { label: '已结算', type: 'success' },
+    UNSETTLED: { label: '未结算', type: 'info' },
     CANCELLED: { label: '已取消', type: 'danger' }
+  },
+  reconciliation: {
+    UNRECONCILED: { label: '未对账', type: 'warning' },
+    RECONCILED: { label: '已对账', type: 'success' }
   },
   notification: {
     '10': { label: '待发送', type: 'info' },
